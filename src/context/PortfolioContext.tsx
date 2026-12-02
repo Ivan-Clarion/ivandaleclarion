@@ -61,8 +61,10 @@ export interface PortfolioActions {
   addExperience: (item: Omit<ExperienceItem, "id">) => Promise<void>;
   deleteExperience: (id: string) => Promise<void>;
   addCertification: (item: AddCertificationInput) => Promise<void>;
+  updateCertification: (id: string, item: AddCertificationInput) => Promise<CertificationItem>;
   deleteCertification: (id: string) => Promise<void>;
   addProject: (item: AddProjectInput) => Promise<void>;
+  updateProject: (id: string, item: AddProjectInput) => Promise<ProjectItem>;
   deleteProject: (id: string) => Promise<void>;
   updateContact: (next: ContactInfo) => Promise<void>;
 }
@@ -367,24 +369,36 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
       const previousPath = store.getSlice("cvFile").storagePath;
       const uploaded = await uploadPortfolioAsset(file, "cv");
 
-      const { data, error } = await client
+      const basePayload = {
+        id: 1,
+        cv_filename: file.name,
+        cv_url: uploaded.publicUrl,
+        cv_storage_path: uploaded.storagePath,
+      };
+
+      let upsertRes = await client
         .from("portfolio_profile")
-        .upsert(
-          {
-            id: 1,
-            cv_filename: file.name,
-            cv_url: uploaded.publicUrl,
-            cv_storage_path: uploaded.storagePath,
-            cv_size: file.size,
-          },
-          { onConflict: "id" }
-        )
-        .select("cv_filename, cv_url, cv_storage_path, cv_size, updated_at")
+        .upsert({ ...basePayload, cv_size: file.size }, { onConflict: "id" })
+        .select("*")
         .single();
 
-      if (error) {
+      // Gracefully handle older portfolio_profile tables that don't yet have the optional cv_size column
+      if (
+        upsertRes.error &&
+        (upsertRes.error.code === "42703" || upsertRes.error.message.includes("cv_size"))
+      ) {
+        upsertRes = await client
+          .from("portfolio_profile")
+          .upsert(basePayload, { onConflict: "id" })
+          .select("*")
+          .single();
+      }
+
+      const { data, error } = upsertRes;
+
+      if (error || !data) {
         await deletePortfolioAsset(uploaded.storagePath);
-        throw new Error(error.message);
+        throw new Error(error?.message ?? "Failed to update CV record.");
       }
 
       if (previousPath && previousPath !== uploaded.storagePath) {
@@ -394,9 +408,9 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
       store.setSlice(
         "cvFile",
         {
-          name: data.cv_filename,
-          url: data.cv_url,
-          storagePath: data.cv_storage_path,
+          name: data.cv_filename || file.name,
+          url: data.cv_url ?? uploaded.publicUrl,
+          storagePath: data.cv_storage_path ?? uploaded.storagePath,
           size: typeof data.cv_size === "number" ? data.cv_size : file.size,
           updatedAt: formatUpdatedDate(data.updated_at),
         },
@@ -534,6 +548,8 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
           const uploaded = await uploadPortfolioAsset(file, "certificates");
           imageUrl = uploaded.publicUrl;
           storagePath = uploaded.storagePath;
+        } else if (input.image.startsWith("blob:")) {
+          throw new Error("Certificate image must finish compressing before saving.");
         } else {
           imageUrl = input.image;
         }
@@ -589,6 +605,91 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
     [store, revalidateServerTag]
   );
 
+  const updateCertification = useCallback(
+    async (id: string, input: AddCertificationInput): Promise<CertificationItem> => {
+      const client = getSupabaseClient();
+      if (!client) throw new Error("Supabase is not configured.");
+
+      const existing = store.getSlice("certifications").find((cert) => cert.id === id);
+      const previousStoragePath = existing?.imageStoragePath ?? null;
+
+      let imageUrl: string | null = null;
+      let storagePath: string | null = null;
+      let newlyUploadedPath: string | null = null;
+
+      if (input.image) {
+        if (input.image.startsWith("data:")) {
+          const file = dataUrlToFile(input.image, input.title || "certificate");
+          const uploaded = await uploadPortfolioAsset(file, "certificates");
+          imageUrl = uploaded.publicUrl;
+          storagePath = uploaded.storagePath;
+          newlyUploadedPath = uploaded.storagePath;
+        } else if (input.image.startsWith("blob:")) {
+          throw new Error("Certificate image must finish compressing before saving.");
+        } else {
+          imageUrl = input.image;
+          storagePath = existing?.image === input.image ? previousStoragePath : null;
+        }
+      }
+
+      const issuedMonth = input.issuedMonth || existing?.issuedMonth || getCurrentYearMonth();
+      const { data, error } = await client
+        .from("certifications")
+        .update({
+          title: input.title,
+          issued_by: input.issuer,
+          issued_month: issuedMonth,
+          details: input.details,
+          icon_key: input.icon,
+          show_verified_badge: input.verified,
+          image_url: imageUrl,
+          image_storage_path: storagePath,
+          image_source: imageUrl ? (input.imageSource ?? existing?.imageSource ?? "image") : null,
+        })
+        .eq("id", id)
+        .select(
+          "id, title, issued_by, issued_month, details, icon_key, show_verified_badge, image_url, image_storage_path, image_source"
+        )
+        .single();
+
+      if (error || !data) {
+        if (newlyUploadedPath) await deletePortfolioAsset(newlyUploadedPath);
+        throw new Error(error?.message ?? "Failed to update certification.");
+      }
+
+      if (previousStoragePath && previousStoragePath !== storagePath) {
+        void deletePortfolioAsset(previousStoragePath);
+      }
+
+      const updated: CertificationItem = {
+        id: String(data.id),
+        title: String(data.title),
+        issuer: String(data.issued_by),
+        issuedMonth: String(data.issued_month),
+        date: formatShortMonthYear(String(data.issued_month)),
+        details: String(data.details),
+        icon: (data.icon_key as IconKey) || "cloud",
+        url: "#",
+        verified: Boolean(data.show_verified_badge),
+        image: data.image_url ? String(data.image_url) : undefined,
+        imageStoragePath: data.image_storage_path ? String(data.image_storage_path) : null,
+        imageSource:
+          data.image_source === "pdf" || data.image_source === "image"
+            ? data.image_source
+            : null,
+      };
+
+      store.setSlice(
+        "certifications",
+        (prev) => prev.map((cert) => (cert.id === id ? updated : cert)),
+        { source: "supabase" }
+      );
+      revalidateServerTag(PORTFOLIO_CACHE_TAGS.certifications);
+      return updated;
+    },
+    [store, revalidateServerTag]
+  );
+
   const deleteCertification = useCallback(
     async (id: string) => {
       const client = getSupabaseClient();
@@ -626,6 +727,8 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
           const uploaded = await uploadPortfolioAsset(file, "projects");
           snapshotUrl = uploaded.publicUrl;
           storagePath = uploaded.storagePath;
+        } else if (input.image.startsWith("blob:")) {
+          throw new Error("Project image must finish compressing before saving.");
         } else {
           snapshotUrl = input.image;
         }
@@ -683,6 +786,99 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
         source: "supabase",
       });
       revalidateServerTag(PORTFOLIO_CACHE_TAGS.projects);
+    },
+    [store, revalidateServerTag]
+  );
+
+  const updateProject = useCallback(
+    async (id: string, input: AddProjectInput): Promise<ProjectItem> => {
+      const client = getSupabaseClient();
+      if (!client) throw new Error("Supabase is not configured.");
+
+      const existing = store.getSlice("projects").find((proj) => proj.id === id);
+      const previousStoragePath = existing?.snapshotStoragePath ?? null;
+
+      let snapshotUrl: string | null = null;
+      let storagePath: string | null = null;
+      let newlyUploadedPath: string | null = null;
+
+      if (input.image) {
+        if (input.image.startsWith("data:")) {
+          const file = dataUrlToFile(input.image, input.title || "project-snapshot");
+          const uploaded = await uploadPortfolioAsset(file, "projects");
+          snapshotUrl = uploaded.publicUrl;
+          storagePath = uploaded.storagePath;
+          newlyUploadedPath = uploaded.storagePath;
+        } else if (input.image.startsWith("blob:")) {
+          throw new Error("Project image must finish compressing before saving.");
+        } else {
+          snapshotUrl = input.image;
+          storagePath = existing?.image === input.image ? previousStoragePath : null;
+        }
+      }
+
+      const issuedMonth = input.issuedMonth || existing?.issuedMonth || getCurrentYearMonth();
+      const { data, error } = await client
+        .from("projects")
+        .update({
+          system_name: input.title,
+          issued_month: issuedMonth,
+          details: input.details,
+          visit_url: input.liveUrl,
+          github_url: input.githubUrl,
+          tech_stack: input.techStack,
+          icon_key: input.icon,
+          snapshot_url: snapshotUrl,
+          snapshot_storage_path: storagePath,
+          snapshot_source: snapshotUrl
+            ? (input.snapshotSource ?? existing?.snapshotSource ?? "upload")
+            : null,
+        })
+        .eq("id", id)
+        .select(
+          "id, system_name, issued_month, details, visit_url, github_url, tech_stack, icon_key, snapshot_url, snapshot_storage_path, snapshot_source"
+        )
+        .single();
+
+      if (error || !data) {
+        if (newlyUploadedPath) await deletePortfolioAsset(newlyUploadedPath);
+        throw new Error(error?.message ?? "Failed to update project.");
+      }
+
+      if (previousStoragePath && previousStoragePath !== storagePath) {
+        void deletePortfolioAsset(previousStoragePath);
+      }
+
+      const fullDetails = String(data.details);
+      const updated: ProjectItem = {
+        id: String(data.id),
+        title: String(data.system_name),
+        issuedMonth: String(data.issued_month),
+        date: formatLongMonthBulletYear(String(data.issued_month)),
+        description: summarizeDescription(fullDetails),
+        details: fullDetails,
+        icon: (data.icon_key as IconKey) || "code2",
+        url: "#",
+        techStack: Array.isArray(data.tech_stack) ? data.tech_stack.map(String) : [],
+        liveUrl: data.visit_url ? String(data.visit_url) : "https://example.com",
+        githubUrl: data.github_url ? String(data.github_url) : "https://github.com",
+        image: data.snapshot_url ? String(data.snapshot_url) : undefined,
+        snapshotStoragePath: data.snapshot_storage_path
+          ? String(data.snapshot_storage_path)
+          : null,
+        snapshotSource:
+          data.snapshot_source === "auto_capture" || data.snapshot_source === "upload"
+            ? data.snapshot_source
+            : null,
+      };
+
+      store.setSlice(
+        "projects",
+        (prev) => prev.map((proj) => (proj.id === id ? updated : proj)),
+        { source: "supabase" }
+      );
+      revalidateServerTag(PORTFOLIO_CACHE_TAGS.projects);
+      return updated;
     },
     [store, revalidateServerTag]
   );
@@ -745,8 +941,10 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
       addExperience,
       deleteExperience,
       addCertification,
+      updateCertification,
       deleteCertification,
       addProject,
+      updateProject,
       deleteProject,
       updateContact,
     }),
@@ -758,8 +956,10 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
       addExperience,
       deleteExperience,
       addCertification,
+      updateCertification,
       deleteCertification,
       addProject,
+      updateProject,
       deleteProject,
       updateContact,
     ]

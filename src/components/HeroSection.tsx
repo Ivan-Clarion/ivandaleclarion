@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { motion, useInView } from "framer-motion";
-import { ArrowRight, Check, Download, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ArrowRight, Check, Download, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { PROFILE } from "@/data/portfolio";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -34,8 +34,69 @@ export function HeroSection() {
   const [isCvModalOpen, setIsCvModalOpen] = useState(false);
   const [isAddStackOpen, setIsAddStackOpen] = useState(false);
   const [isSelectDeleteMode, setIsSelectDeleteMode] = useState(false);
+  const [isDownloadingCv, setIsDownloadingCv] = useState(false);
+  const [cvNotice, setCvNotice] = useState<string | null>(null);
+  const cvNoticeTimerRef = useRef<number | null>(null);
   const stackRef = useRef<HTMLDivElement>(null);
   const isStackInView = useInView(stackRef, VIEWPORT_SOME);
+
+  useEffect(() => {
+    return () => {
+      if (cvNoticeTimerRef.current) {
+        window.clearTimeout(cvNoticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showCvNotice = (message: string) => {
+    setCvNotice(message);
+    if (cvNoticeTimerRef.current) window.clearTimeout(cvNoticeTimerRef.current);
+    cvNoticeTimerRef.current = window.setTimeout(() => setCvNotice(null), 2600);
+  };
+
+  const handleDownloadCv = async () => {
+    if (isDownloadingCv) return;
+
+    if (!cvFile.url) {
+      if (isAdmin) {
+        setIsCvModalOpen(true);
+      } else {
+        showCvNotice("CV not uploaded yet");
+      }
+      return;
+    }
+
+    const filename = cvFile.name || "Ivan-Dale-Clarion-CV.pdf";
+    setIsDownloadingCv(true);
+    try {
+      const response = await fetch(cvFile.url, { mode: "cors" });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+    } catch {
+      // Fallback for cross-origin download via Supabase Storage's ?download attachment header
+      const separator = cvFile.url.includes("?") ? "&" : "?";
+      const downloadUrl = `${cvFile.url}${separator}download=${encodeURIComponent(filename)}`;
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = filename;
+      link.rel = "noopener noreferrer";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } finally {
+      setIsDownloadingCv(false);
+    }
+  };
 
   const selectDeleteActive = isAdmin && isSelectDeleteMode;
 
@@ -84,25 +145,30 @@ export function HeroSection() {
               </a>
 
               <div className="relative inline-flex items-center">
-                {cvFile.url ? (
-                  <a
-                    href={cvFile.url}
-                    download={cvFile.name}
-                    title={`Download ${cvFile.name}`}
-                    className="px-8 py-3.5 rounded-full bg-surface-container-lowest/80 backdrop-blur-md text-on-surface border border-outline-variant/40 text-[14px] font-medium tracking-[0.01em] transition-all duration-300 hover:bg-surface-variant/50 hover:scale-[1.02] shadow-sm flex items-center gap-2"
-                  >
+                <button
+                  type="button"
+                  onClick={() => void handleDownloadCv()}
+                  disabled={isDownloadingCv}
+                  title={
+                    cvFile.url
+                      ? `Download ${cvFile.name}`
+                      : isAdmin
+                        ? "Upload CV file"
+                        : "CV not uploaded yet"
+                  }
+                  className="px-8 py-3.5 rounded-full bg-surface-container-lowest/80 backdrop-blur-md text-on-surface border border-outline-variant/40 text-[14px] font-medium tracking-[0.01em] transition-all duration-300 hover:bg-surface-variant/50 hover:scale-[1.02] disabled:opacity-60 shadow-sm flex items-center gap-2 cursor-pointer disabled:cursor-wait"
+                >
+                  {isDownloadingCv ? (
+                    <Loader2 className="w-[18px] h-[18px] animate-spin" />
+                  ) : (
                     <Download className="w-[18px] h-[18px]" />
-                    Download CV
-                  </a>
-                ) : (
-                  <a
-                    href="#contact"
-                    className="px-8 py-3.5 rounded-full bg-surface-container-lowest/80 backdrop-blur-md text-on-surface border border-outline-variant/40 text-[14px] font-medium tracking-[0.01em] transition-all duration-300 hover:bg-surface-variant/50 hover:scale-[1.02] shadow-sm flex items-center gap-2"
-                  >
-                    <Download className="w-[18px] h-[18px]" />
-                    Download CV
-                  </a>
-                )}
+                  )}
+                  {isDownloadingCv
+                    ? "Downloading..."
+                    : cvNotice
+                      ? cvNotice
+                      : "Download CV"}
+                </button>
 
                 {isAdmin && (
                   <button

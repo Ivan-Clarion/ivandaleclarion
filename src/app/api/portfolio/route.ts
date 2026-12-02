@@ -60,7 +60,7 @@ export async function GET() {
   const [profileRes, stackRes, expRes, certRes, projRes, contactRes] = await Promise.all([
     client
       .from("portfolio_profile")
-      .select("cv_filename, cv_url, cv_storage_path, cv_size, updated_at")
+      .select("*")
       .eq("id", 1)
       .maybeSingle(),
     client

@@ -1,22 +1,39 @@
 "use client";
 
-import { ArrowUpRight, Calendar, Globe, Layers } from "lucide-react";
+import { ArrowUpRight, Calendar, Globe, Layers, Pencil } from "lucide-react";
 import type { ProjectItem } from "@/data/portfolio";
+import { useAuth } from "@/context/AuthContext";
 import { FloatingModal } from "./FloatingModal";
 import { PortfolioIcon } from "./PortfolioIcon";
 
 interface ProjectModalProps {
   project: ProjectItem | null;
   onClose: () => void;
+  onEdit?: (project: ProjectItem) => void;
 }
 
-export function ProjectModal({ project, onClose }: ProjectModalProps) {
+export function ProjectModal({ project, onClose, onEdit }: ProjectModalProps) {
+  const { isAdmin } = useAuth();
+
   return (
     <FloatingModal
       isOpen={project !== null}
       onClose={onClose}
       ariaLabel={project ? `${project.title} project details` : "Project details"}
       maxWidthClassName="max-w-2xl"
+      headerActions={
+        isAdmin && project && onEdit ? (
+          <button
+            type="button"
+            onClick={() => onEdit(project)}
+            aria-label={`Edit ${project.title}`}
+            title="Edit project"
+            className="w-9 h-9 rounded-full bg-surface-container-lowest/90 backdrop-blur-md border border-outline-variant/40 text-on-surface-variant hover:text-on-surface hover:bg-surface-variant/60 shadow-sm flex items-center justify-center transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+          >
+            <Pencil className="w-4 h-4" />
+          </button>
+        ) : undefined
+      }
     >
       {project && (
         <div className="p-6 sm:p-8 flex flex-col gap-6">

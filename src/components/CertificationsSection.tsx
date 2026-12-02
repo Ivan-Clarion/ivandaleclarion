@@ -110,6 +110,7 @@ export function CertificationsSection() {
 
   const [page, setPage] = useState(1);
   const [selectedCert, setSelectedCert] = useState<CertificationItem | null>(null);
+  const [editingCert, setEditingCert] = useState<CertificationItem | null>(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const gridRef = useRef<HTMLDivElement>(null);
   const isGridInView = useInView(gridRef, VIEWPORT_SOME);
@@ -117,6 +118,13 @@ export function CertificationsSection() {
   const handleSelect = useCallback((cert: CertificationItem) => {
     setSelectedCert(cert);
   }, []);
+
+  const handleEdit = useCallback((cert: CertificationItem) => {
+    if (!isAdmin) return;
+    setSelectedCert(null);
+    setEditingCert(cert);
+    setIsAddModalOpen(true);
+  }, [isAdmin]);
 
   const handleDelete = useCallback(
     (id: string) => {
@@ -160,7 +168,10 @@ export function CertificationsSection() {
             <div className="flex justify-center md:justify-end shrink-0">
               <button
                 type="button"
-                onClick={() => setIsAddModalOpen(true)}
+                onClick={() => {
+                  setEditingCert(null);
+                  setIsAddModalOpen(true);
+                }}
                 className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-primary text-on-primary text-xs font-medium shadow-sm hover:scale-[1.02] transition-all cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
@@ -263,10 +274,16 @@ export function CertificationsSection() {
       <CertificationModal
         certification={selectedCert}
         onClose={() => setSelectedCert(null)}
+        onEdit={isAdmin ? handleEdit : undefined}
       />
       <AddCertificationModal
         isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
+        initialCertification={editingCert}
+        onSaved={(updated) => setSelectedCert(updated)}
+        onClose={() => {
+          setIsAddModalOpen(false);
+          setEditingCert(null);
+        }}
       />
     </section>
   );

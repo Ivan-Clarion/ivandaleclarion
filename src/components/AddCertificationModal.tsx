@@ -1,25 +1,45 @@
 "use client";
 
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { AlertCircle, FileText, ImagePlus, Loader2, X } from "lucide-react";
-import { AVAILABLE_ICONS, type IconKey } from "@/data/portfolio";
+import { AnimatePresence } from "framer-motion";
+import {
+  AlertCircle,
+  Calendar,
+  ChevronDown,
+  FileText,
+  ImagePlus,
+  Loader2,
+  X,
+} from "lucide-react";
+import { AVAILABLE_ICONS, type CertificationItem, type IconKey } from "@/data/portfolio";
 import { usePortfolioActions } from "@/context/PortfolioContext";
-import { getCurrentYearMonth } from "@/lib/experienceUtils";
+import { formatShortMonthYear, getCurrentYearMonth } from "@/lib/experienceUtils";
+import { compressImageFile, formatFileSize } from "@/lib/imageCompression";
 import { convertPdfFirstPageToImage } from "@/lib/pdfToImage";
 import { FloatingModal } from "./FloatingModal";
+import { MonthYearPickerCard } from "./MonthYearPickerCard";
 import { PortfolioIcon } from "./PortfolioIcon";
 
 interface AddCertificationModalProps {
   isOpen: boolean;
   onClose: () => void;
+  initialCertification?: CertificationItem | null;
+  onSaved?: (saved: CertificationItem) => void;
 }
 
-export function AddCertificationModal({ isOpen, onClose }: AddCertificationModalProps) {
+export function AddCertificationModal({
+  isOpen,
+  onClose,
+  initialCertification = null,
+  onSaved,
+}: AddCertificationModalProps) {
+  const isEditing = initialCertification !== null;
+
   return (
     <FloatingModal
       isOpen={isOpen}
       onClose={onClose}
-      ariaLabel="Add professional certification"
+      ariaLabel={isEditing ? "Edit professional certification" : "Add professional certification"}
       maxWidthClassName="max-w-xl"
     >
       <div className="p-6 sm:p-8 flex flex-col gap-6">
@@ -28,34 +48,69 @@ export function AddCertificationModal({ isOpen, onClose }: AddCertificationModal
             Professional Certifications
           </span>
           <h2 className="font-headline text-2xl font-bold text-on-surface tracking-tight">
-            Add Certification
+            {isEditing ? "Edit Certification" : "Add Certification"}
           </h2>
           <p className="text-sm text-on-surface-variant leading-relaxed">
-            Upload an image or PDF certificate — PDFs are automatically captured and converted into
-            a preview image.
+            {isEditing
+              ? "Update certificate details, verification badge, or upload a replacement image or PDF."
+              : "Upload an image or PDF certificate — PDFs are automatically captured and converted into a preview image."}
           </p>
         </div>
 
-        {isOpen && <AddCertificationForm onClose={onClose} />}
+        {isOpen && (
+          <AddCertificationForm
+            key={initialCertification?.id ?? "new"}
+            initialCertification={initialCertification}
+            onClose={onClose}
+            onSaved={onSaved}
+          />
+        )}
       </div>
     </FloatingModal>
   );
 }
 
-function AddCertificationForm({ onClose }: { onClose: () => void }) {
-  const { addCertification } = usePortfolioActions();
-  const [title, setTitle] = useState("");
-  const [issuer, setIssuer] = useState("");
-  const [issuedMonth, setIssuedMonth] = useState(() => getCurrentYearMonth());
-  const [details, setDetails] = useState("");
-  const [icon, setIcon] = useState<IconKey>("cloud");
-  const [verified, setVerified] = useState(true);
-  const [imagePreview, setImagePreview] = useState<string | undefined>(undefined);
-  const [sourceMeta, setSourceMeta] = useState<{ label: string; isPdf: boolean } | null>(null);
-  const [isConvertingPdf, setIsConvertingPdf] = useState(false);
+function AddCertificationForm({
+  initialCertification,
+  onClose,
+  onSaved,
+}: {
+  initialCertification: CertificationItem | null;
+  onClose: () => void;
+  onSaved?: (saved: CertificationItem) => void;
+}) {
+  const isEditing = initialCertification !== null;
+  const { addCertification, updateCertification } = usePortfolioActions();
+  const [currentYm] = useState(() => getCurrentYearMonth());
+  const [title, setTitle] = useState(initialCertification?.title ?? "");
+  const [issuer, setIssuer] = useState(initialCertification?.issuer ?? "");
+  const [issuedMonth, setIssuedMonth] = useState(
+    () => initialCertification?.issuedMonth || currentYm
+  );
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
+  const [details, setDetails] = useState(initialCertification?.details ?? "");
+  const [icon, setIcon] = useState<IconKey>(initialCertification?.icon ?? "cloud");
+  const [verified, setVerified] = useState(initialCertification?.verified ?? true);
+  const [imagePreview, setImagePreview] = useState<string | undefined>(
+    initialCertification?.image
+  );
+  const [sourceMeta, setSourceMeta] = useState<{ label: string; isPdf: boolean } | null>(() =>
+    initialCertification?.image
+      ? {
+          label:
+            initialCertification.imageSource === "pdf"
+              ? "Current PDF preview"
+              : "Current certificate image",
+          isPdf: initialCertification.imageSource === "pdf",
+        }
+      : null
+  );
+  const [processingMode, setProcessingMode] = useState<"pdf" | "image" | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const isProcessingFile = processingMode !== null;
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -67,11 +122,14 @@ function AddCertificationForm({ onClose }: { onClose: () => void }) {
       file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
 
     if (isPdf) {
-      setIsConvertingPdf(true);
+      setProcessingMode("pdf");
       try {
-        const capturedDataUrl = await convertPdfFirstPageToImage(file);
-        setImagePreview(capturedDataUrl);
-        setSourceMeta({ label: `Captured from ${file.name}`, isPdf: true });
+        const compressed = await convertPdfFirstPageToImage(file);
+        setImagePreview(compressed.dataUrl);
+        setSourceMeta({
+          label: `Captured from ${file.name} • ${formatFileSize(compressed.bytes)}`,
+          isPdf: true,
+        });
       } catch (err) {
         const message =
           err instanceof Error ? err.message : "Could not render PDF preview.";
@@ -79,23 +137,32 @@ function AddCertificationForm({ onClose }: { onClose: () => void }) {
         setImagePreview(undefined);
         setSourceMeta(null);
       } finally {
-        setIsConvertingPdf(false);
+        setProcessingMode(null);
       }
       return;
     }
 
-    if (file.size <= 1.2 * 1024 * 1024) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") {
-          setImagePreview(reader.result);
-          setSourceMeta({ label: file.name, isPdf: false });
-        }
-      };
-      reader.readAsDataURL(file);
-    } else {
-      setImagePreview(URL.createObjectURL(file));
-      setSourceMeta({ label: file.name, isPdf: false });
+    setProcessingMode("image");
+    try {
+      const compressed = await compressImageFile(file, {
+        maxWidth: 1600,
+        maxHeight: 1600,
+        quality: 0.82,
+        maxBytes: 400 * 1024,
+      });
+      setImagePreview(compressed.dataUrl);
+      setSourceMeta({
+        label: `${file.name} • ${formatFileSize(compressed.bytes)}`,
+        isPdf: false,
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Could not optimize certificate image.";
+      setCaptureError(`Failed to process image: ${message}`);
+      setImagePreview(undefined);
+      setSourceMeta(null);
+    } finally {
+      setProcessingMode(null);
     }
   };
 
@@ -108,21 +175,27 @@ function AddCertificationForm({ onClose }: { onClose: () => void }) {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!title.trim() || !issuer.trim() || !details.trim() || isConvertingPdf || isSaving) return;
+    if (!title.trim() || !issuer.trim() || !details.trim() || isProcessingFile || isSaving) return;
 
     setIsSaving(true);
     setCaptureError(null);
     try {
-      await addCertification({
+      const payload = {
         title: title.trim(),
         issuer: issuer.trim(),
         issuedMonth,
         icon,
         image: imagePreview,
-        imageSource: sourceMeta ? (sourceMeta.isPdf ? "pdf" : "image") : null,
+        imageSource: sourceMeta ? (sourceMeta.isPdf ? ("pdf" as const) : ("image" as const)) : null,
         details: details.trim(),
         verified,
-      });
+      };
+      if (isEditing && initialCertification) {
+        const updated = await updateCertification(initialCertification.id, payload);
+        onSaved?.(updated);
+      } else {
+        await addCertification(payload);
+      }
       onClose();
     } catch (err) {
       setCaptureError(err instanceof Error ? err.message : "Failed to save certification.");
@@ -157,15 +230,19 @@ function AddCertificationForm({ onClose }: { onClose: () => void }) {
           </div>
         )}
 
-        {isConvertingPdf ? (
+        {isProcessingFile ? (
           <div className="w-full aspect-[16/10] rounded-2xl border border-outline-variant/40 bg-surface-container-low/80 flex flex-col items-center justify-center gap-3 text-center p-6">
             <Loader2 className="w-6 h-6 text-on-surface animate-spin" />
             <div className="flex flex-col gap-0.5">
               <span className="text-sm font-semibold text-on-surface">
-                Capturing PDF certificate...
+                {processingMode === "pdf"
+                  ? "Capturing & compressing PDF certificate..."
+                  : "Compressing certificate image..."}
               </span>
               <span className="text-xs text-on-surface-variant">
-                Converting page 1 into a high-resolution image preview
+                {processingMode === "pdf"
+                  ? "Converting page 1 into a crisp, optimized preview"
+                  : "Optimizing resolution and file size for fast loading"}
               </span>
             </div>
           </div>
@@ -258,22 +335,46 @@ function AddCertificationForm({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor="cert-date"
-            className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant"
-          >
+          <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
             Issued Date
-          </label>
-          <input
-            id="cert-date"
-            type="month"
-            required
-            value={issuedMonth}
-            onChange={(e) => setIssuedMonth(e.target.value)}
-            className="w-full px-4 py-3 rounded-2xl bg-surface-container-low border border-outline-variant/40 text-sm text-on-surface focus:outline-none focus:border-primary transition-colors"
-          />
+          </span>
+          <button
+            type="button"
+            onClick={() => setIsDatePickerOpen((prev) => !prev)}
+            aria-expanded={isDatePickerOpen}
+            aria-label={`Select issued date, currently ${formatShortMonthYear(issuedMonth)}`}
+            className={`w-full px-4 py-3 rounded-2xl bg-surface-container-low border text-sm text-on-surface flex items-center justify-between gap-2 transition-all cursor-pointer ${
+              isDatePickerOpen
+                ? "border-primary ring-2 ring-primary/15 shadow-xs"
+                : "border-outline-variant/40 hover:border-primary/50"
+            }`}
+          >
+            <span className="inline-flex items-center gap-2 font-medium">
+              <Calendar className="w-4 h-4 text-on-surface-variant" />
+              {formatShortMonthYear(issuedMonth)}
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 text-on-surface-variant transition-transform duration-200 ${
+                isDatePickerOpen ? "rotate-180" : ""
+              }`}
+            />
+          </button>
         </div>
       </div>
+
+      {/* Custom Calendar Option Card with Year Picker Adjustment */}
+      <AnimatePresence mode="wait">
+        {isDatePickerOpen && (
+          <MonthYearPickerCard
+            key="cert-issued-picker"
+            label="Select Issued Month & Year"
+            value={issuedMonth}
+            currentYearMonth={currentYm}
+            onChange={(nextValue) => setIssuedMonth(nextValue)}
+            onClose={() => setIsDatePickerOpen(false)}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Details */}
       <div className="flex flex-col gap-1.5">
@@ -340,7 +441,7 @@ function AddCertificationForm({ onClose }: { onClose: () => void }) {
         </button>
         <button
           type="submit"
-          disabled={isConvertingPdf || isSaving}
+          disabled={isProcessingFile || isSaving}
           className="px-6 py-2.5 rounded-full bg-primary text-on-primary text-sm font-medium shadow-sm hover:scale-[1.02] disabled:opacity-40 transition-all cursor-pointer disabled:cursor-not-allowed inline-flex items-center gap-2"
         >
           {isSaving ? (
@@ -348,8 +449,10 @@ function AddCertificationForm({ onClose }: { onClose: () => void }) {
               <Loader2 className="w-4 h-4 animate-spin" />
               Saving...
             </>
-          ) : isConvertingPdf ? (
-            "Capturing..."
+          ) : isProcessingFile ? (
+            processingMode === "pdf" ? "Capturing..." : "Compressing..."
+          ) : isEditing ? (
+            "Save Changes"
           ) : (
             "Add Certification"
           )}

@@ -9,9 +9,12 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
+import { AnimatePresence } from "framer-motion";
 import {
   AlertCircle,
+  Calendar,
   Camera,
+  ChevronDown,
   Globe,
   ImagePlus,
   Loader2,
@@ -19,16 +22,24 @@ import {
   RefreshCw,
   X,
 } from "lucide-react";
-import { AVAILABLE_ICONS, type IconKey } from "@/data/portfolio";
+import { AVAILABLE_ICONS, type IconKey, type ProjectItem } from "@/data/portfolio";
 import { useAuth } from "@/context/AuthContext";
 import { usePortfolioActions } from "@/context/PortfolioContext";
-import { getCurrentYearMonth } from "@/lib/experienceUtils";
+import { formatShortMonthYear, getCurrentYearMonth } from "@/lib/experienceUtils";
+import {
+  compressImageDataUrl,
+  compressImageFile,
+  formatFileSize,
+} from "@/lib/imageCompression";
 import { FloatingModal } from "./FloatingModal";
+import { MonthYearPickerCard } from "./MonthYearPickerCard";
 import { PortfolioIcon } from "./PortfolioIcon";
 
 interface AddProjectModalProps {
   isOpen: boolean;
   onClose: () => void;
+  initialProject?: ProjectItem | null;
+  onSaved?: (saved: ProjectItem) => void;
 }
 
 function isLikelyPublicUrl(raw: string): boolean {
@@ -46,12 +57,19 @@ function isLikelyPublicUrl(raw: string): boolean {
   }
 }
 
-export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
+export function AddProjectModal({
+  isOpen,
+  onClose,
+  initialProject = null,
+  onSaved,
+}: AddProjectModalProps) {
+  const isEditing = initialProject !== null;
+
   return (
     <FloatingModal
       isOpen={isOpen}
       onClose={onClose}
-      ariaLabel="Add featured project"
+      ariaLabel={isEditing ? "Edit featured project" : "Add featured project"}
       maxWidthClassName="max-w-2xl"
     >
       <div className="p-6 sm:p-8 flex flex-col gap-6">
@@ -60,39 +78,79 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
             Featured Projects
           </span>
           <h2 className="font-headline text-2xl font-bold text-on-surface tracking-tight">
-            Add Featured Project
+            {isEditing ? "Edit Featured Project" : "Add Featured Project"}
           </h2>
           <p className="text-sm text-on-surface-variant leading-relaxed">
-            Paste a live Visit URL to automatically crawl and capture a website snapshot preview, or
-            upload an image manually.
+            {isEditing
+              ? "Update project details, tech stack, links, or re-capture / upload a new preview snapshot."
+              : "Paste a live Visit URL to automatically crawl and capture a website snapshot preview, or upload an image manually."}
           </p>
         </div>
 
-        {isOpen && <AddProjectForm onClose={onClose} />}
+        {isOpen && (
+          <AddProjectForm
+            key={initialProject?.id ?? "new"}
+            initialProject={initialProject}
+            onClose={onClose}
+            onSaved={onSaved}
+          />
+        )}
       </div>
     </FloatingModal>
   );
 }
 
-function AddProjectForm({ onClose }: { onClose: () => void }) {
+function AddProjectForm({
+  initialProject,
+  onClose,
+  onSaved,
+}: {
+  initialProject: ProjectItem | null;
+  onClose: () => void;
+  onSaved?: (saved: ProjectItem) => void;
+}) {
+  const isEditing = initialProject !== null;
   const { accessToken } = useAuth();
-  const { addProject } = usePortfolioActions();
-  const [title, setTitle] = useState("");
-  const [issuedMonth, setIssuedMonth] = useState(() => getCurrentYearMonth());
-  const [details, setDetails] = useState("");
+  const { addProject, updateProject } = usePortfolioActions();
+  const [currentYm] = useState(() => getCurrentYearMonth());
+  const [title, setTitle] = useState(initialProject?.title ?? "");
+  const [issuedMonth, setIssuedMonth] = useState(
+    () => initialProject?.issuedMonth || currentYm
+  );
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
+  const [details, setDetails] = useState(initialProject?.details ?? "");
   const [techInput, setTechInput] = useState("");
-  const [techStack, setTechStack] = useState<string[]>([]);
-  const [liveUrl, setLiveUrl] = useState("");
-  const [githubUrl, setGithubUrl] = useState("");
-  const [icon, setIcon] = useState<IconKey>("code2");
-  const [imagePreview, setImagePreview] = useState<string | undefined>(undefined);
-  const [snapshotSource, setSnapshotSource] = useState<"url" | "upload" | null>(null);
+  const [techStack, setTechStack] = useState<string[]>(initialProject?.techStack ?? []);
+  const [liveUrl, setLiveUrl] = useState(
+    initialProject?.liveUrl && initialProject.liveUrl !== "https://example.com"
+      ? initialProject.liveUrl
+      : ""
+  );
+  const [githubUrl, setGithubUrl] = useState(
+    initialProject?.githubUrl && initialProject.githubUrl !== "https://github.com"
+      ? initialProject.githubUrl
+      : ""
+  );
+  const [icon, setIcon] = useState<IconKey>(initialProject?.icon ?? "code2");
+  const [imagePreview, setImagePreview] = useState<string | undefined>(initialProject?.image);
+  const [imageSizeLabel, setImageSizeLabel] = useState<string | null>(null);
+  const [snapshotSource, setSnapshotSource] = useState<"url" | "upload" | null>(() => {
+    if (!initialProject?.image) return null;
+    return initialProject.snapshotSource === "auto_capture" ? "url" : "upload";
+  });
   const [isCapturing, setIsCapturing] = useState(false);
+  const [isCompressingUpload, setIsCompressingUpload] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
-  const lastCrawledUrlRef = useRef<string>("");
+  const lastCrawledUrlRef = useRef<string>(
+    initialProject?.liveUrl && initialProject.liveUrl !== "https://example.com"
+      ? initialProject.liveUrl.trim()
+      : ""
+  );
   const abortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const isBusyImage = isCapturing || isCompressingUpload;
 
   const captureWebsiteSnapshot = useCallback(async (targetUrl: string) => {
     const trimmed = targetUrl.trim();
@@ -124,7 +182,16 @@ function AddProjectForm({ onClose }: { onClose: () => void }) {
         throw new Error(data.error || "Failed to capture website snapshot.");
       }
 
-      setImagePreview(data.image);
+      const compressed = await compressImageDataUrl(data.image, {
+        maxWidth: 1440,
+        maxHeight: 1080,
+        quality: 0.82,
+        maxBytes: 350 * 1024,
+      });
+      if (controller.signal.aborted) return;
+
+      setImagePreview(compressed.dataUrl);
+      setImageSizeLabel(formatFileSize(compressed.bytes));
       setSnapshotSource("url");
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
@@ -161,33 +228,40 @@ function AddProjectForm({ onClose }: { onClose: () => void }) {
     };
   }, []);
 
-  const handleImageChange = (event: ChangeEvent<HTMLInputElement>) => {
+  const handleImageChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
     abortRef.current?.abort();
     setIsCapturing(false);
     setCaptureError(null);
+    setIsCompressingUpload(true);
 
-    if (file.size <= 1.2 * 1024 * 1024) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") {
-          setImagePreview(reader.result);
-          setSnapshotSource("upload");
-        }
-      };
-      reader.readAsDataURL(file);
-    } else {
-      setImagePreview(URL.createObjectURL(file));
+    try {
+      const compressed = await compressImageFile(file, {
+        maxWidth: 1600,
+        maxHeight: 1200,
+        quality: 0.82,
+        maxBytes: 400 * 1024,
+      });
+      setImagePreview(compressed.dataUrl);
+      setImageSizeLabel(formatFileSize(compressed.bytes));
       setSnapshotSource("upload");
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Could not optimize project image.";
+      setCaptureError(`Failed to process image: ${message}`);
+    } finally {
+      setIsCompressingUpload(false);
     }
   };
 
   const clearPreview = () => {
     abortRef.current?.abort();
     setIsCapturing(false);
+    setIsCompressingUpload(false);
     setImagePreview(undefined);
+    setImageSizeLabel(null);
     setSnapshotSource(null);
     setCaptureError(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
@@ -211,7 +285,7 @@ function AddProjectForm({ onClose }: { onClose: () => void }) {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!title.trim() || !details.trim() || isCapturing || isSaving) return;
+    if (!title.trim() || !details.trim() || isBusyImage || isSaving) return;
 
     const pendingTech = techInput.trim();
     const finalStack =
@@ -222,17 +296,23 @@ function AddProjectForm({ onClose }: { onClose: () => void }) {
     setIsSaving(true);
     setCaptureError(null);
     try {
-      await addProject({
+      const payload = {
         title: title.trim(),
         details: details.trim(),
         issuedMonth,
         icon,
         image: imagePreview,
-        snapshotSource: snapshotSource === "url" ? "auto_capture" : snapshotSource,
+        snapshotSource: snapshotSource === "url" ? ("auto_capture" as const) : snapshotSource,
         techStack: finalStack.length > 0 ? finalStack : ["Next.js", "TypeScript"],
         liveUrl: liveUrl.trim() || "https://example.com",
         githubUrl: githubUrl.trim() || "https://github.com",
-      });
+      };
+      if (isEditing && initialProject) {
+        const updated = await updateProject(initialProject.id, payload);
+        onSaved?.(updated);
+      } else {
+        await addProject(payload);
+      }
       onClose();
     } catch (err) {
       setCaptureError(err instanceof Error ? err.message : "Failed to save project.");
@@ -330,15 +410,19 @@ function AddProjectForm({ onClose }: { onClose: () => void }) {
           </div>
         )}
 
-        {isCapturing ? (
+        {isBusyImage ? (
           <div className="w-full aspect-[16/9] rounded-2xl border border-outline-variant/40 bg-surface-container-low/80 flex flex-col items-center justify-center gap-3 text-center p-6">
             <Loader2 className="w-6 h-6 text-on-surface animate-spin" />
             <div className="flex flex-col gap-0.5">
               <span className="text-sm font-semibold text-on-surface">
-                Crawling page &amp; capturing snapshot...
+                {isCompressingUpload
+                  ? "Compressing project image..."
+                  : "Crawling page & compressing snapshot..."}
               </span>
               <span className="text-xs text-on-surface-variant truncate max-w-sm">
-                {liveUrl.trim()}
+                {isCompressingUpload
+                  ? "Optimizing resolution and file size for fast loading"
+                  : liveUrl.trim()}
               </span>
             </div>
           </div>
@@ -350,10 +434,15 @@ function AddProjectForm({ onClose }: { onClose: () => void }) {
               alt="Project website snapshot preview"
               className="w-full h-full object-cover object-top"
             />
-            {snapshotSource === "url" && (
+            {snapshotSource && (
               <span className="absolute bottom-3 left-3 px-3 py-1 rounded-full bg-black/75 backdrop-blur-md text-white text-[11px] font-medium inline-flex items-center gap-1.5">
-                <Globe className="w-3 h-3" />
-                Live snapshot captured
+                {snapshotSource === "url" ? (
+                  <Globe className="w-3 h-3" />
+                ) : (
+                  <ImagePlus className="w-3 h-3" />
+                )}
+                {snapshotSource === "url" ? "Live snapshot captured" : "Optimized image"}
+                {imageSizeLabel ? ` • ${imageSizeLabel}` : ""}
               </span>
             )}
             <button
@@ -410,22 +499,46 @@ function AddProjectForm({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor="proj-date"
-            className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant"
-          >
+          <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
             Issued Date
-          </label>
-          <input
-            id="proj-date"
-            type="month"
-            required
-            value={issuedMonth}
-            onChange={(e) => setIssuedMonth(e.target.value)}
-            className="w-full px-4 py-3 rounded-2xl bg-surface-container-low border border-outline-variant/40 text-sm text-on-surface focus:outline-none focus:border-primary transition-colors"
-          />
+          </span>
+          <button
+            type="button"
+            onClick={() => setIsDatePickerOpen((prev) => !prev)}
+            aria-expanded={isDatePickerOpen}
+            aria-label={`Select issued date, currently ${formatShortMonthYear(issuedMonth)}`}
+            className={`w-full px-4 py-3 rounded-2xl bg-surface-container-low border text-sm text-on-surface flex items-center justify-between gap-2 transition-all cursor-pointer ${
+              isDatePickerOpen
+                ? "border-primary ring-2 ring-primary/15 shadow-xs"
+                : "border-outline-variant/40 hover:border-primary/50"
+            }`}
+          >
+            <span className="inline-flex items-center gap-2 font-medium">
+              <Calendar className="w-4 h-4 text-on-surface-variant" />
+              {formatShortMonthYear(issuedMonth)}
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 text-on-surface-variant transition-transform duration-200 ${
+                isDatePickerOpen ? "rotate-180" : ""
+              }`}
+            />
+          </button>
         </div>
       </div>
+
+      {/* Custom Calendar Option Card with Year Picker Adjustment */}
+      <AnimatePresence mode="wait">
+        {isDatePickerOpen && (
+          <MonthYearPickerCard
+            key="proj-issued-picker"
+            label="Select Issued Month & Year"
+            value={issuedMonth}
+            currentYearMonth={currentYm}
+            onChange={(nextValue) => setIssuedMonth(nextValue)}
+            onClose={() => setIsDatePickerOpen(false)}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Details */}
       <div className="flex flex-col gap-1.5">
@@ -530,7 +643,7 @@ function AddProjectForm({ onClose }: { onClose: () => void }) {
         </button>
         <button
           type="submit"
-          disabled={isCapturing || isSaving}
+          disabled={isBusyImage || isSaving}
           className="px-6 py-2.5 rounded-full bg-primary text-on-primary text-sm font-medium shadow-sm hover:scale-[1.02] disabled:opacity-40 transition-all cursor-pointer disabled:cursor-not-allowed inline-flex items-center gap-2"
         >
           {isSaving ? (
@@ -538,8 +651,10 @@ function AddProjectForm({ onClose }: { onClose: () => void }) {
               <Loader2 className="w-4 h-4 animate-spin" />
               Saving...
             </>
-          ) : isCapturing ? (
-            "Capturing..."
+          ) : isBusyImage ? (
+            isCompressingUpload ? "Compressing..." : "Capturing..."
+          ) : isEditing ? (
+            "Save Changes"
           ) : (
             "Add Project"
           )}

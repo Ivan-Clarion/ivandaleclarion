@@ -99,6 +99,7 @@ export function ProjectsSection() {
 
   const [page, setPage] = useState(1);
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
+  const [editingProject, setEditingProject] = useState<ProjectItem | null>(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const gridRef = useRef<HTMLDivElement>(null);
   const isGridInView = useInView(gridRef, VIEWPORT_SOME);
@@ -106,6 +107,13 @@ export function ProjectsSection() {
   const handleSelect = useCallback((project: ProjectItem) => {
     setSelectedProject(project);
   }, []);
+
+  const handleEdit = useCallback((project: ProjectItem) => {
+    if (!isAdmin) return;
+    setSelectedProject(null);
+    setEditingProject(project);
+    setIsAddModalOpen(true);
+  }, [isAdmin]);
 
   const handleDelete = useCallback(
     (id: string) => {
@@ -151,7 +159,10 @@ export function ProjectsSection() {
             <div className="flex justify-center md:justify-end shrink-0">
               <button
                 type="button"
-                onClick={() => setIsAddModalOpen(true)}
+                onClick={() => {
+                  setEditingProject(null);
+                  setIsAddModalOpen(true);
+                }}
                 className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-primary text-on-primary text-xs font-medium shadow-sm hover:scale-[1.02] transition-all cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
@@ -254,10 +265,16 @@ export function ProjectsSection() {
       <ProjectModal
         project={selectedProject}
         onClose={() => setSelectedProject(null)}
+        onEdit={isAdmin ? handleEdit : undefined}
       />
       <AddProjectModal
         isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
+        initialProject={editingProject}
+        onSaved={(updated) => setSelectedProject(updated)}
+        onClose={() => {
+          setIsAddModalOpen(false);
+          setEditingProject(null);
+        }}
       />
     </section>
   );

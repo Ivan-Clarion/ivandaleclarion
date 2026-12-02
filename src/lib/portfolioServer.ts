@@ -64,7 +64,7 @@ export async function getCachedProfile(): Promise<CvFileInfo> {
 
   const { data, error } = await client
     .from("portfolio_profile")
-    .select("cv_filename, cv_url, cv_storage_path, cv_size, updated_at")
+    .select("*")
     .eq("id", 1)
     .maybeSingle();
 

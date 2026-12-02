@@ -64,6 +64,9 @@ CREATE TABLE IF NOT EXISTS public.portfolio_profile (
   updated_at      timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE public.portfolio_profile
+  ADD COLUMN IF NOT EXISTS cv_size bigint;
+
 DROP TRIGGER IF EXISTS trg_portfolio_profile_updated_at ON public.portfolio_profile;
 CREATE TRIGGER trg_portfolio_profile_updated_at
   BEFORE UPDATE ON public.portfolio_profile

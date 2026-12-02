@@ -9,6 +9,7 @@ interface FloatingModalProps {
   onClose: () => void;
   ariaLabel: string;
   children: ReactNode;
+  headerActions?: ReactNode;
   maxWidthClassName?: string;
 }
 
@@ -17,6 +18,7 @@ export function FloatingModal({
   onClose,
   ariaLabel,
   children,
+  headerActions,
   maxWidthClassName = "max-w-2xl",
 }: FloatingModalProps) {
   useEffect(() => {
@@ -65,15 +67,18 @@ export function FloatingModal({
             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
             className={`relative z-10 w-full ${maxWidthClassName} max-h-[90vh] flex flex-col rounded-[2rem] bg-surface-container-lowest/95 backdrop-blur-xl border border-outline-variant/40 shadow-[0_24px_80px_rgba(0,0,0,0.22)] text-on-surface overflow-hidden`}
           >
-            {/* Floating Close Button */}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close modal"
-              className="absolute top-4 right-4 z-30 w-9 h-9 rounded-full bg-surface-container-lowest/90 backdrop-blur-md border border-outline-variant/40 text-on-surface-variant hover:text-on-surface hover:bg-surface-variant/60 shadow-sm flex items-center justify-center transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            {/* Floating Top-Right Actions & Close Button */}
+            <div className="absolute top-4 right-4 z-30 flex items-center gap-2">
+              {headerActions}
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close modal"
+                className="w-9 h-9 rounded-full bg-surface-container-lowest/90 backdrop-blur-md border border-outline-variant/40 text-on-surface-variant hover:text-on-surface hover:bg-surface-variant/60 shadow-sm flex items-center justify-center transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
             <div className="overflow-y-auto flex-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {children}

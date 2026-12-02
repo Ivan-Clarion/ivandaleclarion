@@ -1,22 +1,43 @@
 "use client";
 
-import { Award, BadgeCheck, Building2, Calendar } from "lucide-react";
+import { Award, BadgeCheck, Building2, Calendar, Pencil } from "lucide-react";
 import { PROFILE, type CertificationItem } from "@/data/portfolio";
+import { useAuth } from "@/context/AuthContext";
 import { FloatingModal } from "./FloatingModal";
 import { PortfolioIcon } from "./PortfolioIcon";
 
 interface CertificationModalProps {
   certification: CertificationItem | null;
   onClose: () => void;
+  onEdit?: (certification: CertificationItem) => void;
 }
 
-export function CertificationModal({ certification, onClose }: CertificationModalProps) {
+export function CertificationModal({
+  certification,
+  onClose,
+  onEdit,
+}: CertificationModalProps) {
+  const { isAdmin } = useAuth();
+
   return (
     <FloatingModal
       isOpen={certification !== null}
       onClose={onClose}
       ariaLabel={certification ? `${certification.title} certificate details` : "Certificate details"}
       maxWidthClassName="max-w-xl"
+      headerActions={
+        isAdmin && certification && onEdit ? (
+          <button
+            type="button"
+            onClick={() => onEdit(certification)}
+            aria-label={`Edit ${certification.title}`}
+            title="Edit certification"
+            className="w-9 h-9 rounded-full bg-surface-container-lowest/90 backdrop-blur-md border border-outline-variant/40 text-on-surface-variant hover:text-on-surface hover:bg-surface-variant/60 shadow-sm flex items-center justify-center transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+          >
+            <Pencil className="w-4 h-4" />
+          </button>
+        ) : undefined
+      }
     >
       {certification && (
         <div className="p-6 sm:p-8 flex flex-col gap-6">
