@@ -44,6 +44,7 @@ interface ExperienceTimelineRowProps {
   exp: ExperienceItem;
   idx: number;
   isAdmin: boolean;
+  isVisible: boolean;
   clientNow: YearMonth | null;
   onDelete: (id: string) => void;
 }
@@ -52,6 +53,7 @@ const ExperienceTimelineRow = memo(function ExperienceTimelineRow({
   exp,
   idx,
   isAdmin,
+  isVisible,
   clientNow,
   onDelete,
 }: ExperienceTimelineRowProps) {
@@ -68,8 +70,7 @@ const ExperienceTimelineRow = memo(function ExperienceTimelineRow({
   const card = (
     <motion.div
       initial={{ opacity: 0, x: isLeft ? -26 : 26, y: 18 }}
-      whileInView={{ opacity: 1, x: 0, y: 0 }}
-      viewport={VIEWPORT_SOME}
+      animate={isVisible ? { opacity: 1, x: 0, y: 0 } : { opacity: 0, x: isLeft ? -26 : 26, y: 18 }}
       transition={{
         duration: 0.52,
         delay: Math.min(idx, 3) * 0.06,
@@ -174,6 +175,7 @@ export function ExperienceSection() {
   const [isExpanded, setIsExpanded] = useState(false);
   const [sortOrder, setSortOrder] = useState<ExperienceSortOrder>("desc");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const isTimelineInView = useInView(containerRef, VIEWPORT_SOME);
 
@@ -184,7 +186,12 @@ export function ExperienceSection() {
 
   const handleDelete = useCallback(
     (id: string) => {
-      void deleteExperience(id);
+      setDeleteError(null);
+      void deleteExperience(id).catch((err: unknown) => {
+        setDeleteError(
+          err instanceof Error ? err.message : "Failed to delete work experience."
+        );
+      });
     },
     [deleteExperience]
   );
@@ -252,6 +259,15 @@ export function ExperienceSection() {
           </div>
         </motion.div>
 
+        {deleteError && (
+          <div
+            role="alert"
+            className="max-w-5xl mx-auto w-full px-4 py-3 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs font-medium"
+          >
+            {deleteError}
+          </div>
+        )}
+
         {/* Timeline Wrapper */}
         <div className="relative w-full pt-4">
           {loading.experiences ? (
@@ -305,6 +321,7 @@ export function ExperienceSection() {
                       exp={exp}
                       idx={idx}
                       isAdmin={isAdmin}
+                      isVisible={isTimelineInView}
                       clientNow={clientNow}
                       onDelete={handleDelete}
                     />

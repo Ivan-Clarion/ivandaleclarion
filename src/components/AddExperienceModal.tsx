@@ -1,15 +1,18 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { AlertCircle, Briefcase, Calendar, Loader2 } from "lucide-react";
+import { AnimatePresence } from "framer-motion";
+import { AlertCircle, Briefcase, Calendar, ChevronDown, Loader2 } from "lucide-react";
 import { usePortfolioActions } from "@/context/PortfolioContext";
 import {
   calculateExperienceDuration,
   formatExperiencePeriod,
+  formatShortMonthYear,
   getCurrentYearMonth,
   parseYearMonth,
 } from "@/lib/experienceUtils";
 import { FloatingModal } from "./FloatingModal";
+import { MonthYearPickerCard } from "./MonthYearPickerCard";
 
 interface AddExperienceModalProps {
   isOpen: boolean;
@@ -24,6 +27,7 @@ function AddExperienceForm({ onClose }: { onClose: () => void }) {
   const [startDate, setStartDate] = useState(initialYm);
   const [endDate, setEndDate] = useState(initialYm);
   const [isCurrent, setIsCurrent] = useState(true);
+  const [activePicker, setActivePicker] = useState<"start" | "end" | null>(null);
   const [details, setDetails] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +45,30 @@ function AddExperienceForm({ onClose }: { onClose: () => void }) {
     isCurrent ? null : endDate,
     isCurrent
   );
+
+  const handleStartDateChange = (nextStart: string) => {
+    setStartDate(nextStart);
+    if (!isCurrent && endDate < nextStart) {
+      setEndDate(nextStart);
+    }
+    if (error) setError(null);
+  };
+
+  const handleEndDateChange = (nextEnd: string) => {
+    setEndDate(nextEnd);
+    if (error) setError(null);
+  };
+
+  const handleCurrentToggle = (checked: boolean) => {
+    setIsCurrent(checked);
+    if (checked && activePicker === "end") {
+      setActivePicker(null);
+    }
+    if (!checked && endDate < startDate) {
+      setEndDate(startDate);
+    }
+    if (error) setError(null);
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -131,7 +159,7 @@ function AddExperienceForm({ onClose }: { onClose: () => void }) {
       </div>
 
       {/* Dates & Currently Working Toggle */}
-      <div className="flex flex-col gap-3 p-4 rounded-2xl bg-surface-container-low/70 border border-outline-variant/30">
+      <div className="flex flex-col gap-3.5 p-4 rounded-2xl bg-surface-container-low/70 border border-outline-variant/30">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
             <Calendar className="w-3.5 h-3.5" />
@@ -141,64 +169,97 @@ function AddExperienceForm({ onClose }: { onClose: () => void }) {
             <input
               type="checkbox"
               checked={isCurrent}
-              onChange={(e) => {
-                setIsCurrent(e.target.checked);
-                if (error) setError(null);
-              }}
+              onChange={(e) => handleCurrentToggle(e.target.checked)}
               className="w-4 h-4 rounded accent-primary cursor-pointer"
             />
             Currently working here
           </label>
         </div>
 
+        {/* Date Trigger Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="flex flex-col gap-1">
-            <label
-              htmlFor="exp-start"
-              className="text-[11px] font-medium text-on-surface-variant"
+            <span className="text-[11px] font-medium text-on-surface-variant">Started</span>
+            <button
+              type="button"
+              onClick={() => setActivePicker((prev) => (prev === "start" ? null : "start"))}
+              aria-expanded={activePicker === "start"}
+              aria-label={`Select start date, currently ${formatShortMonthYear(startDate)}`}
+              className={`w-full px-3.5 py-2.5 rounded-xl bg-surface-container-lowest border text-sm text-on-surface flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                activePicker === "start"
+                  ? "border-primary ring-2 ring-primary/15 shadow-xs"
+                  : "border-outline-variant/40 hover:border-primary/50"
+              }`}
             >
-              Started
-            </label>
-            <input
-              id="exp-start"
-              type="month"
-              required
-              value={startDate}
-              onChange={(e) => {
-                setStartDate(e.target.value);
-                if (error) setError(null);
-              }}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/40 text-sm text-on-surface focus:outline-none focus:border-primary transition-colors"
-            />
+              <span className="inline-flex items-center gap-2 font-medium">
+                <Calendar className="w-4 h-4 text-on-surface-variant" />
+                {formatShortMonthYear(startDate)}
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 text-on-surface-variant transition-transform duration-200 ${
+                  activePicker === "start" ? "rotate-180" : ""
+                }`}
+              />
+            </button>
           </div>
 
           <div className="flex flex-col gap-1">
-            <label
-              htmlFor="exp-end"
-              className="text-[11px] font-medium text-on-surface-variant"
-            >
-              Ended
-            </label>
+            <span className="text-[11px] font-medium text-on-surface-variant">Ended</span>
             {isCurrent ? (
-              <div className="w-full px-3.5 py-2.5 rounded-xl bg-surface-container-high/50 border border-outline-variant/30 text-sm text-on-surface-variant font-medium">
+              <div className="w-full px-3.5 py-2.5 rounded-xl bg-surface-container-high/50 border border-outline-variant/30 text-sm text-on-surface-variant font-medium flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-primary" />
                 Present (Auto-counted)
               </div>
             ) : (
-              <input
-                id="exp-end"
-                type="month"
-                required
-                min={startDate}
-                value={endDate}
-                onChange={(e) => {
-                  setEndDate(e.target.value);
-                  if (error) setError(null);
-                }}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/40 text-sm text-on-surface focus:outline-none focus:border-primary transition-colors"
-              />
+              <button
+                type="button"
+                onClick={() => setActivePicker((prev) => (prev === "end" ? null : "end"))}
+                aria-expanded={activePicker === "end"}
+                aria-label={`Select end date, currently ${formatShortMonthYear(endDate)}`}
+                className={`w-full px-3.5 py-2.5 rounded-xl bg-surface-container-lowest border text-sm text-on-surface flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                  activePicker === "end"
+                    ? "border-primary ring-2 ring-primary/15 shadow-xs"
+                    : "border-outline-variant/40 hover:border-primary/50"
+                }`}
+              >
+                <span className="inline-flex items-center gap-2 font-medium">
+                  <Calendar className="w-4 h-4 text-on-surface-variant" />
+                  {formatShortMonthYear(endDate)}
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 text-on-surface-variant transition-transform duration-200 ${
+                    activePicker === "end" ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
             )}
           </div>
         </div>
+
+        {/* Custom Calendar Option Card with Year Picker Adjustment */}
+        <AnimatePresence mode="wait">
+          {activePicker === "start" && (
+            <MonthYearPickerCard
+              key="picker-start"
+              label="Select Start Month & Year"
+              value={startDate}
+              currentYearMonth={initialYm}
+              onChange={handleStartDateChange}
+              onClose={() => setActivePicker(null)}
+            />
+          )}
+          {activePicker === "end" && !isCurrent && (
+            <MonthYearPickerCard
+              key="picker-end"
+              label="Select End Month & Year"
+              value={endDate}
+              minValue={startDate}
+              currentYearMonth={initialYm}
+              onChange={handleEndDateChange}
+              onClose={() => setActivePicker(null)}
+            />
+          )}
+        </AnimatePresence>
 
         {/* Live Duration Preview */}
         {calculatedDuration && (
@@ -240,7 +301,8 @@ function AddExperienceForm({ onClose }: { onClose: () => void }) {
         <button
           type="button"
           onClick={onClose}
-          className="px-5 py-2.5 rounded-full text-sm font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-variant/50 transition-colors cursor-pointer"
+          disabled={isSaving}
+          className="px-5 py-2.5 rounded-full text-sm font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-variant/50 transition-colors cursor-pointer disabled:opacity-40"
         >
           Cancel
         </button>

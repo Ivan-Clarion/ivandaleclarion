@@ -406,10 +406,29 @@ CREATE POLICY "Admin delete portfolio-assets"
   );
 
 -- ============================================================================
--- 9. SEED SINGLETON ROWS & LINK ADMIN USER
---    First create clarion.jemino.ivan@gmail.com in Supabase Dashboard -> Auth -> Users,
---    then run the INSERT below (safe to re-run).
+-- 9. AUTO-LINK TRIGGER, SEED SINGLETON ROWS & LINK ADMIN USER
 -- ============================================================================
+CREATE OR REPLACE FUNCTION public.auto_link_admin_user()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF lower(NEW.email) = lower('clarion.jemino.ivan@gmail.com') THEN
+    INSERT INTO public.admin_users (user_id, email)
+    VALUES (NEW.id, NEW.email)
+    ON CONFLICT (user_id) DO NOTHING;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_auto_link_admin_user ON auth.users;
+CREATE TRIGGER trg_auto_link_admin_user
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.auto_link_admin_user();
+
 INSERT INTO public.portfolio_profile (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.contact_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 

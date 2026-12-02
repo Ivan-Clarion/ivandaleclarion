@@ -92,9 +92,28 @@ function formatUpdatedDate(iso?: string | null): string | undefined {
   });
 }
 
+async function fetchServerPortfolioFallback(): Promise<Partial<PortfolioState> | null> {
+  try {
+    const response = await fetch("/api/portfolio", { cache: "no-store" });
+    if (!response.ok) return null;
+    const payload = (await response.json()) as {
+      source?: string;
+      state?: Partial<PortfolioState> | null;
+    };
+    if (payload.source === "supabase" && payload.state) {
+      return payload.state;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 async function fetchLiveSupabaseSnapshot(): Promise<Partial<PortfolioState> | null> {
   const client = getSupabaseClient();
-  if (!client) return null;
+  if (!client) {
+    return fetchServerPortfolioFallback();
+  }
 
   const [profileRes, stackRes, expRes, certRes, projRes, contactRes] = await Promise.all([
     client.from("portfolio_profile").select("*").eq("id", 1).maybeSingle(),
@@ -287,43 +306,57 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
     [store, initialSource]
   );
 
-  // Client cache hydration & TTL-gated silent background revalidation
+  // Client cache sync + zero-rerender background diff against live Supabase
   useEffect(() => {
     const cached = readClientCache();
-    const now = Date.now();
+    let active = true;
 
     if (!isSupabaseConfigured) {
-      // Cache prerendered seed data client-side for instant warm revisits
-      if (!cached) {
-        writeClientCache(store.getState(), "seed");
-      }
-      store.setLoading(false);
-      return;
+      // Fallback: if server runtime has Supabase env vars (e.g. SUPABASE_URL / SUPABASE_ANON_KEY on Vercel),
+      // fetch live public data through /api/portfolio.
+      void fetchServerPortfolioFallback().then((snapshot) => {
+        if (!active) return;
+        if (snapshot) {
+          store.mergeSnapshot(snapshot, { persist: true, source: "supabase" });
+        } else if (!cached) {
+          writeClientCache(store.getState(), "seed");
+        }
+        store.setLoading(false);
+      });
+
+      return () => {
+        active = false;
+      };
     }
 
-    // If server already prerendered live Supabase data, cache it client-side immediately
+    // 1. Server already prerendered live Supabase data: persist immediately as client cache,
+    //    then silently diff against live Supabase so any DB edits reflect without re-rendering unchanged slices.
     if (initialSource === "supabase") {
-      if (cached && cached.source === "supabase" && now - cached.cachedAt < CLIENT_CACHE_TTL_MS) {
-        // Prefer recent client-side mutation cache if within TTL; only updates slices that actually differ
-        store.mergeSnapshot(cached.state, { persist: false, source: "supabase" });
-      } else {
-        writeClientCache(store.getState(), "supabase");
-      }
+      writeClientCache(store.getState(), "supabase");
       store.setLoading(false);
-      return;
+
+      void fetchLiveSupabaseSnapshot().then((snapshot) => {
+        if (!active || !snapshot) return;
+        // mergeSnapshot diffs per slice & preserves item references — zero re-renders for unchanged slices
+        store.mergeSnapshot(snapshot, { persist: true, source: "supabase" });
+      });
+
+      return () => {
+        active = false;
+      };
     }
 
-    // Fallback when initialData did not come from Supabase (e.g. cold client load):
+    // 2. Fallback when initialData did not come from Supabase (cold client load):
     if (cached && cached.source === "supabase") {
       store.mergeSnapshot(cached.state, { persist: false, source: "supabase" });
       store.setLoading(false);
-      if (now - cached.cachedAt >= CLIENT_CACHE_TTL_MS) {
-        void refreshPortfolio(true);
-      }
-      return;
     }
 
     void refreshPortfolio(true);
+
+    return () => {
+      active = false;
+    };
   }, [store, initialSource, refreshPortfolio]);
 
   const replaceCvFile = useCallback(

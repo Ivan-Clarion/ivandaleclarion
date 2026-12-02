@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
-import { motion } from "framer-motion";
+import { motion, useInView } from "framer-motion";
 import { ArrowRight, Check, Download, Pencil, Plus, Trash2, X } from "lucide-react";
 import { PROFILE } from "@/data/portfolio";
 import { useAuth } from "@/context/AuthContext";
@@ -34,6 +34,8 @@ export function HeroSection() {
   const [isCvModalOpen, setIsCvModalOpen] = useState(false);
   const [isAddStackOpen, setIsAddStackOpen] = useState(false);
   const [isSelectDeleteMode, setIsSelectDeleteMode] = useState(false);
+  const stackRef = useRef<HTMLDivElement>(null);
+  const isStackInView = useInView(stackRef, VIEWPORT_SOME);
 
   const selectDeleteActive = isAdmin && isSelectDeleteMode;
 
@@ -162,14 +164,14 @@ export function HeroSection() {
                 )}
               </div>
 
+              <div ref={stackRef} className="w-full">
               {loading.coreStack ? (
                 <TechStackSkeleton />
               ) : (
                 <motion.div
                   variants={fastStaggerContainerVariants}
                   initial="hidden"
-                  whileInView="visible"
-                  viewport={VIEWPORT_SOME}
+                  animate={isStackInView ? "visible" : "hidden"}
                   className="flex flex-wrap items-center gap-2"
                 >
                   {coreStack.map((tech) =>
@@ -205,6 +207,7 @@ export function HeroSection() {
                   )}
                 </motion.div>
               )}
+              </div>
             </motion.div>
           </motion.div>
 

@@ -56,7 +56,7 @@ function formatUpdatedDateIso(iso?: string | null): string | undefined {
 
 export async function getCachedProfile(): Promise<CvFileInfo> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("minutes");
   cacheTag(PORTFOLIO_CACHE_TAGS.profile);
 
   const client = createScopedSupabaseClient();
@@ -68,7 +68,11 @@ export async function getCachedProfile(): Promise<CvFileInfo> {
     .eq("id", 1)
     .maybeSingle();
 
-  if (error || !data) return INITIAL_CV;
+  if (error) {
+    console.error("[portfolioServer] portfolio_profile query failed:", error.message);
+    return INITIAL_CV;
+  }
+  if (!data) return INITIAL_CV;
 
   return {
     name: data.cv_filename || INITIAL_CV.name,
@@ -81,7 +85,7 @@ export async function getCachedProfile(): Promise<CvFileInfo> {
 
 export async function getCachedTechStack(): Promise<string[]> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("minutes");
   cacheTag(PORTFOLIO_CACHE_TAGS.stack);
 
   const client = createScopedSupabaseClient();
@@ -93,13 +97,17 @@ export async function getCachedTechStack(): Promise<string[]> {
     .order("sort_order", { ascending: true })
     .order("created_at", { ascending: true });
 
-  if (error || !Array.isArray(data)) return PROFILE.coreStack;
+  if (error) {
+    console.error("[portfolioServer] tech_stack query failed:", error.message);
+    return PROFILE.coreStack;
+  }
+  if (!Array.isArray(data)) return PROFILE.coreStack;
   return data.map((row) => String(row.name));
 }
 
 export async function getCachedExperiences(): Promise<ExperienceItem[]> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("minutes");
   cacheTag(PORTFOLIO_CACHE_TAGS.experiences);
 
   const client = createScopedSupabaseClient();
@@ -111,7 +119,11 @@ export async function getCachedExperiences(): Promise<ExperienceItem[]> {
     .order("is_current", { ascending: false })
     .order("start_month", { ascending: false });
 
-  if (error || !Array.isArray(data)) return EXPERIENCES;
+  if (error) {
+    console.error("[portfolioServer] work_experiences query failed:", error.message);
+    return EXPERIENCES;
+  }
+  if (!Array.isArray(data)) return EXPERIENCES;
 
   return data.map((row) => ({
     id: String(row.id),
@@ -126,7 +138,7 @@ export async function getCachedExperiences(): Promise<ExperienceItem[]> {
 
 export async function getCachedCertifications(): Promise<CertificationItem[]> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("minutes");
   cacheTag(PORTFOLIO_CACHE_TAGS.certifications);
 
   const client = createScopedSupabaseClient();
@@ -140,7 +152,11 @@ export async function getCachedCertifications(): Promise<CertificationItem[]> {
     .order("issued_month", { ascending: false })
     .order("created_at", { ascending: false });
 
-  if (error || !Array.isArray(data)) return CERTIFICATIONS;
+  if (error) {
+    console.error("[portfolioServer] certifications query failed:", error.message);
+    return CERTIFICATIONS;
+  }
+  if (!Array.isArray(data)) return CERTIFICATIONS;
 
   return data.map((row) => {
     const issuedMonth = String(row.issued_month);
@@ -166,7 +182,7 @@ export async function getCachedCertifications(): Promise<CertificationItem[]> {
 
 export async function getCachedProjects(): Promise<ProjectItem[]> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("minutes");
   cacheTag(PORTFOLIO_CACHE_TAGS.projects);
 
   const client = createScopedSupabaseClient();
@@ -180,7 +196,11 @@ export async function getCachedProjects(): Promise<ProjectItem[]> {
     .order("issued_month", { ascending: false })
     .order("created_at", { ascending: false });
 
-  if (error || !Array.isArray(data)) return PROJECTS;
+  if (error) {
+    console.error("[portfolioServer] projects query failed:", error.message);
+    return PROJECTS;
+  }
+  if (!Array.isArray(data)) return PROJECTS;
 
   return data.map((row) => {
     const issuedMonth = String(row.issued_month);
@@ -211,7 +231,7 @@ export async function getCachedProjects(): Promise<ProjectItem[]> {
 
 export async function getCachedContact(): Promise<ContactInfo> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("minutes");
   cacheTag(PORTFOLIO_CACHE_TAGS.contact);
 
   const client = createScopedSupabaseClient();
@@ -223,7 +243,11 @@ export async function getCachedContact(): Promise<ContactInfo> {
     .eq("id", 1)
     .maybeSingle();
 
-  if (error || !data) return INITIAL_CONTACT;
+  if (error) {
+    console.error("[portfolioServer] contact_settings query failed:", error.message);
+    return INITIAL_CONTACT;
+  }
+  if (!data) return INITIAL_CONTACT;
 
   return {
     email: String(data.contact_email || INITIAL_CONTACT.email),
