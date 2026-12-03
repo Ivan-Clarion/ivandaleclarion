@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { motion, useInView } from "framer-motion";
-import { ArrowRight, Check, Download, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ArrowRight, Check, FileText, Pencil, Plus, Trash2, X } from "lucide-react";
 import { PROFILE } from "@/data/portfolio";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -21,6 +21,7 @@ import {
   staggerContainerVariants,
 } from "@/lib/motion";
 import { AddTechStackModal } from "./AddTechStackModal";
+import { CvPreviewModal } from "./CvPreviewModal";
 import { ReplaceCvModal } from "./ReplaceCvModal";
 import { TechStackSkeleton } from "./Skeletons";
 
@@ -32,13 +33,22 @@ export function HeroSection() {
   const { removeTechStackItem } = usePortfolioActions();
 
   const [isCvModalOpen, setIsCvModalOpen] = useState(false);
+  const [isCvPreviewOpen, setIsCvPreviewOpen] = useState(false);
   const [isAddStackOpen, setIsAddStackOpen] = useState(false);
   const [isSelectDeleteMode, setIsSelectDeleteMode] = useState(false);
-  const [isDownloadingCv, setIsDownloadingCv] = useState(false);
   const [cvNotice, setCvNotice] = useState<string | null>(null);
+  const [animateAccents, setAnimateAccents] = useState(false);
   const cvNoticeTimerRef = useRef<number | null>(null);
   const stackRef = useRef<HTMLDivElement>(null);
   const isStackInView = useInView(stackRef, VIEWPORT_SOME);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(min-width: 768px) and (prefers-reduced-motion: no-preference)");
+    const update = () => setAnimateAccents(mediaQuery.matches);
+    update();
+    mediaQuery.addEventListener("change", update);
+    return () => mediaQuery.removeEventListener("change", update);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -54,9 +64,7 @@ export function HeroSection() {
     cvNoticeTimerRef.current = window.setTimeout(() => setCvNotice(null), 2600);
   };
 
-  const handleDownloadCv = async () => {
-    if (isDownloadingCv) return;
-
+  const handleViewCv = () => {
     if (!cvFile.url) {
       if (isAdmin) {
         setIsCvModalOpen(true);
@@ -66,46 +74,19 @@ export function HeroSection() {
       return;
     }
 
-    const filename = cvFile.name || "Ivan-Dale-Clarion-CV.pdf";
-    setIsDownloadingCv(true);
-    try {
-      const response = await fetch(cvFile.url, { mode: "cors" });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      const blob = await response.blob();
-      const blobUrl = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = blobUrl;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
-    } catch {
-      // Fallback for cross-origin download via Supabase Storage's ?download attachment header
-      const separator = cvFile.url.includes("?") ? "&" : "?";
-      const downloadUrl = `${cvFile.url}${separator}download=${encodeURIComponent(filename)}`;
-      const link = document.createElement("a");
-      link.href = downloadUrl;
-      link.download = filename;
-      link.rel = "noopener noreferrer";
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-    } finally {
-      setIsDownloadingCv(false);
-    }
+    setIsCvPreviewOpen(true);
   };
 
   const selectDeleteActive = isAdmin && isSelectDeleteMode;
 
   return (
     <section id="about-me" className="relative w-full overflow-hidden scroll-mt-24">
-      {/* Ambient subtle monochrome blobs */}
-      <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[720px] h-[360px] bg-gradient-to-b from-surface-variant/40 to-transparent blur-3xl rounded-full pointer-events-none opacity-70" />
-      <div className="absolute top-1/3 -right-24 w-96 h-96 bg-surface-container-high/50 blur-[90px] rounded-full pointer-events-none" />
-      <div className="absolute bottom-10 -left-20 w-80 h-80 bg-surface-container-highest/40 blur-[80px] rounded-full pointer-events-none" />
+      {/* Ambient subtle monochrome blobs — lightweight radial gradients on mobile, blurred blobs on md+ */}
+      <div className="md:hidden absolute -top-24 left-1/2 -translate-x-1/2 w-[520px] h-[300px] bg-[radial-gradient(closest-side,var(--surface-variant),transparent)] rounded-full pointer-events-none opacity-45" />
+      <div className="md:hidden absolute bottom-10 -left-20 w-72 h-72 bg-[radial-gradient(closest-side,var(--surface-container-highest),transparent)] rounded-full pointer-events-none opacity-40" />
+      <div className="hidden md:block absolute -top-24 left-1/2 -translate-x-1/2 w-[720px] h-[360px] bg-gradient-to-b from-surface-variant/40 to-transparent blur-3xl rounded-full pointer-events-none opacity-70" />
+      <div className="hidden md:block absolute top-1/3 -right-24 w-96 h-96 bg-surface-container-high/50 blur-[90px] rounded-full pointer-events-none" />
+      <div className="hidden md:block absolute bottom-10 -left-20 w-80 h-80 bg-surface-container-highest/40 blur-[80px] rounded-full pointer-events-none" />
 
       <div className="relative max-w-7xl mx-auto px-6 md:px-12 pt-16 md:pt-24 pb-20 z-10">
         <div className="flex flex-col lg:flex-row items-center justify-between gap-12 lg:gap-16">
@@ -147,27 +128,18 @@ export function HeroSection() {
               <div className="relative inline-flex items-center">
                 <button
                   type="button"
-                  onClick={() => void handleDownloadCv()}
-                  disabled={isDownloadingCv}
+                  onClick={handleViewCv}
                   title={
                     cvFile.url
-                      ? `Download ${cvFile.name}`
+                      ? `View ${cvFile.name}`
                       : isAdmin
                         ? "Upload CV file"
                         : "CV not uploaded yet"
                   }
-                  className="px-8 py-3.5 rounded-full bg-surface-container-lowest/80 backdrop-blur-md text-on-surface border border-outline-variant/40 text-[14px] font-medium tracking-[0.01em] transition-all duration-300 hover:bg-surface-variant/50 hover:scale-[1.02] disabled:opacity-60 shadow-sm flex items-center gap-2 cursor-pointer disabled:cursor-wait"
+                  className="px-8 py-3.5 rounded-full bg-surface-container-lowest/95 md:bg-surface-container-lowest/80 md:backdrop-blur-md text-on-surface border border-outline-variant/40 text-[14px] font-medium tracking-[0.01em] transition-all duration-300 hover:bg-surface-variant/50 hover:scale-[1.02] shadow-sm flex items-center gap-2 cursor-pointer"
                 >
-                  {isDownloadingCv ? (
-                    <Loader2 className="w-[18px] h-[18px] animate-spin" />
-                  ) : (
-                    <Download className="w-[18px] h-[18px]" />
-                  )}
-                  {isDownloadingCv
-                    ? "Downloading..."
-                    : cvNotice
-                      ? cvNotice
-                      : "Download CV"}
+                  <FileText className="w-[18px] h-[18px]" />
+                  {cvNotice ? cvNotice : "View CV"}
                 </button>
 
                 {isAdmin && (
@@ -249,7 +221,7 @@ export function HeroSection() {
                         onClick={() => void removeTechStackItem(tech)}
                         aria-label={`Delete ${tech}`}
                         title={`Click to delete ${tech}`}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-surface-container-lowest/90 backdrop-blur-sm border border-red-500/40 text-on-surface hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 text-[12px] font-medium tracking-[0.02em] transition-all cursor-pointer group"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-surface-container-lowest/95 md:bg-surface-container-lowest/90 md:backdrop-blur-sm border border-red-500/40 text-on-surface hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 text-[12px] font-medium tracking-[0.02em] transition-all cursor-pointer group"
                       >
                         <span>{tech}</span>
                         <span className="w-4 h-4 rounded-full bg-red-500/15 text-red-600 dark:text-red-400 flex items-center justify-center group-hover:bg-red-500 group-hover:text-white transition-colors">
@@ -260,7 +232,7 @@ export function HeroSection() {
                       <motion.span
                         key={tech}
                         variants={pillItemVariants}
-                        className="px-3.5 py-1 rounded-full bg-surface-container-lowest/70 backdrop-blur-sm border border-outline-variant/30 text-on-surface text-[12px] font-medium tracking-[0.02em]"
+                        className="px-3.5 py-1 rounded-full bg-surface-container-lowest/95 md:bg-surface-container-lowest/70 md:backdrop-blur-sm border border-outline-variant/30 text-on-surface text-[12px] font-medium tracking-[0.02em]"
                       >
                         {tech}
                       </motion.span>
@@ -286,10 +258,10 @@ export function HeroSection() {
             className="flex-1 flex justify-center items-center w-full max-w-lg lg:max-w-none relative py-8"
           >
             <div className="relative w-[340px] h-[430px] sm:w-[400px] sm:h-[490px] flex items-center justify-center">
-              {/* Geometric SVG Accents */}
+              {/* Geometric SVG Accents — static on mobile to keep compositor idle */}
               <motion.svg
-                animate={{ y: [0, -5, 0] }}
-                transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
+                animate={animateAccents ? { y: [0, -5, 0] } : undefined}
+                transition={animateAccents ? { duration: 5, repeat: Infinity, ease: "easeInOut" } : undefined}
                 className="absolute -top-6 left-2 w-14 h-8 text-on-surface/40 pointer-events-none stroke-current fill-none stroke-[2.5]"
                 viewBox="0 0 56 32"
               >
@@ -297,8 +269,8 @@ export function HeroSection() {
               </motion.svg>
 
               <motion.svg
-                animate={{ rotate: [0, 8, 0] }}
-                transition={{ duration: 7, repeat: Infinity, ease: "easeInOut" }}
+                animate={animateAccents ? { rotate: [0, 8, 0] } : undefined}
+                transition={animateAccents ? { duration: 7, repeat: Infinity, ease: "easeInOut" } : undefined}
                 className="absolute top-2 right-4 w-10 h-10 text-on-surface/35 pointer-events-none stroke-current fill-none stroke-[2]"
                 viewBox="0 0 36 36"
               >
@@ -307,8 +279,8 @@ export function HeroSection() {
               </motion.svg>
 
               <motion.svg
-                animate={{ y: [0, 6, 0] }}
-                transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
+                animate={animateAccents ? { y: [0, 6, 0] } : undefined}
+                transition={animateAccents ? { duration: 6, repeat: Infinity, ease: "easeInOut" } : undefined}
                 className="absolute bottom-8 left-0 w-16 h-16 text-on-surface/40 pointer-events-none stroke-current fill-none stroke-[2]"
                 viewBox="0 0 48 48"
               >
@@ -321,10 +293,10 @@ export function HeroSection() {
               </div>
 
               {/* Back Tilted Glass Frame */}
-              <div className="absolute w-[290px] h-[370px] sm:w-[340px] sm:h-[430px] rounded-[2.5rem] border-2 border-outline-variant/50 -rotate-12 bg-surface-container-high/30 backdrop-blur-sm transition-transform duration-500 hover:-rotate-6" />
+              <div className="absolute w-[290px] h-[370px] sm:w-[340px] sm:h-[430px] rounded-[2.5rem] border-2 border-outline-variant/50 -rotate-12 bg-surface-container-high/45 md:bg-surface-container-high/30 md:backdrop-blur-sm transition-transform duration-500 hover:-rotate-6" />
 
               {/* Front Portrait Frame */}
-              <div className="relative w-[280px] h-[360px] sm:w-[330px] sm:h-[420px] rounded-[2.2rem] bg-gradient-to-tr from-surface-container-highest via-surface-container to-surface-container-low border border-outline-variant/40 shadow-[0_20px_50px_rgba(0,0,0,0.12)] overflow-hidden -rotate-4 transition-transform duration-500 hover:rotate-0 flex items-end justify-center group">
+              <div className="relative w-[280px] h-[360px] sm:w-[330px] sm:h-[420px] rounded-[2.2rem] bg-gradient-to-tr from-surface-container-highest via-surface-container to-surface-container-low border border-outline-variant/40 shadow-lg md:shadow-[0_20px_50px_rgba(0,0,0,0.12)] overflow-hidden -rotate-4 transition-transform duration-500 hover:rotate-0 flex items-end justify-center group">
                 <div className="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/80 via-transparent to-transparent z-10 pointer-events-none" />
                 <Image
                   src={PROFILE.portraitSrc}
@@ -332,9 +304,9 @@ export function HeroSection() {
                   fill
                   priority
                   sizes="(max-width: 640px) 280px, 330px"
-                  className="object-cover object-top transition-transform duration-500 group-hover:scale-105 contrast-125"
+                  className="object-cover object-top md:transition-transform md:duration-500 md:group-hover:scale-105 md:contrast-125"
                 />
-                <div className="absolute bottom-3 left-4 right-4 z-20 flex items-center justify-between p-2.5 px-3 rounded-full bg-surface-container-lowest/85 backdrop-blur-md border border-outline-variant/30 shadow-sm">
+                <div className="absolute bottom-3 left-4 right-4 z-20 flex items-center justify-between p-2.5 px-3 rounded-full bg-surface-container-lowest/95 md:bg-surface-container-lowest/85 md:backdrop-blur-md border border-outline-variant/30 shadow-sm">
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-primary" />
                     <span className="text-xs font-semibold tracking-tight text-on-surface">
@@ -349,6 +321,11 @@ export function HeroSection() {
       </div>
 
       {/* Modals */}
+      <CvPreviewModal
+        isOpen={isCvPreviewOpen}
+        cvFile={cvFile}
+        onClose={() => setIsCvPreviewOpen(false)}
+      />
       <ReplaceCvModal isOpen={isCvModalOpen} onClose={() => setIsCvModalOpen(false)} />
       <AddTechStackModal isOpen={isAddStackOpen} onClose={() => setIsAddStackOpen(false)} />
     </section>

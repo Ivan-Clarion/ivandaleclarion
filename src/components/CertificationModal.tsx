@@ -4,6 +4,7 @@ import { Award, BadgeCheck, Building2, Calendar, Pencil } from "lucide-react";
 import { PROFILE, type CertificationItem } from "@/data/portfolio";
 import { useAuth } from "@/context/AuthContext";
 import { FloatingModal } from "./FloatingModal";
+import { ModalPreviewImage } from "./ModalPreviewImage";
 import { PortfolioIcon } from "./PortfolioIcon";
 
 interface CertificationModalProps {
@@ -43,60 +44,58 @@ export function CertificationModal({
         <div className="p-6 sm:p-8 flex flex-col gap-6">
           {/* Image of the Certificate */}
           <div className="relative w-full aspect-[16/10] rounded-[1.5rem] overflow-hidden border border-outline-variant/40 bg-gradient-to-br from-surface-container-low via-surface-container to-surface-container-high shadow-inner">
-            {certification.image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={certification.image}
-                alt={`${certification.title} certificate`}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              /* Monochrome Certificate Preview Placeholder */
-              <div className="relative w-full h-full p-6 sm:p-8 flex flex-col justify-between">
-                <div className="absolute inset-3 rounded-[1.1rem] border border-outline-variant/40 pointer-events-none" />
-                <div className="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-primary/5 blur-2xl pointer-events-none" />
+            <ModalPreviewImage
+              src={certification.image}
+              alt={`${certification.title} certificate`}
+              imgClassName="w-full h-full object-cover"
+              fallback={
+                /* Monochrome Certificate Preview Placeholder */
+                <div className="relative w-full h-full p-6 sm:p-8 flex flex-col justify-between">
+                  <div className="absolute inset-3 rounded-[1.1rem] border border-outline-variant/40 pointer-events-none" />
+                  <div className="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-primary/5 blur-2xl pointer-events-none" />
 
-                <div className="relative z-10 flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center shadow-sm">
-                      <PortfolioIcon name={certification.icon} className="w-5 h-5" />
+                  <div className="relative z-10 flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center shadow-sm">
+                        <PortfolioIcon name={certification.icon} className="w-5 h-5" />
+                      </div>
+                      <div className="flex flex-col">
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-on-surface-variant">
+                          Official Credential
+                        </span>
+                        <span className="text-xs font-semibold text-on-surface">
+                          {certification.issuer}
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex flex-col">
-                      <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-on-surface-variant">
-                        Official Credential
-                      </span>
-                      <span className="text-xs font-semibold text-on-surface">
-                        {certification.issuer}
-                      </span>
-                    </div>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container-lowest/80 border border-outline-variant/40 text-[11px] font-medium text-on-surface">
+                      <BadgeCheck className="w-3.5 h-3.5" />
+                      Verified
+                    </span>
                   </div>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container-lowest/80 border border-outline-variant/40 text-[11px] font-medium text-on-surface">
-                    <BadgeCheck className="w-3.5 h-3.5" />
-                    Verified
-                  </span>
-                </div>
 
-                <div className="relative z-10 text-center px-2">
-                  <span className="text-[10px] uppercase tracking-[0.2em] text-on-surface-variant block mb-1.5">
-                    Certificate of Achievement
-                  </span>
-                  <p className="font-headline text-lg sm:text-2xl font-bold text-on-surface tracking-tight leading-snug">
-                    {certification.title}
-                  </p>
-                  <p className="text-xs text-on-surface-variant mt-1.5">
-                    Awarded to <span className="font-semibold text-on-surface">{PROFILE.name}</span>
-                  </p>
-                </div>
+                  <div className="relative z-10 text-center px-2">
+                    <span className="text-[10px] uppercase tracking-[0.2em] text-on-surface-variant block mb-1.5">
+                      Certificate of Achievement
+                    </span>
+                    <p className="font-headline text-lg sm:text-2xl font-bold text-on-surface tracking-tight leading-snug">
+                      {certification.title}
+                    </p>
+                    <p className="text-xs text-on-surface-variant mt-1.5">
+                      Awarded to <span className="font-semibold text-on-surface">{PROFILE.name}</span>
+                    </p>
+                  </div>
 
-                <div className="relative z-10 flex items-center justify-between text-[11px] text-on-surface-variant pt-2 border-t border-outline-variant/30">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Award className="w-3.5 h-3.5 text-on-surface" />
-                    ID: {certification.id.toUpperCase()}
-                  </span>
-                  <span className="font-medium text-on-surface">{certification.date}</span>
+                  <div className="relative z-10 flex items-center justify-between text-[11px] text-on-surface-variant pt-2 border-t border-outline-variant/30">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Award className="w-3.5 h-3.5 text-on-surface" />
+                      ID: {certification.id.toUpperCase()}
+                    </span>
+                    <span className="font-medium text-on-surface">{certification.date}</span>
+                  </div>
                 </div>
-              </div>
-            )}
+              }
+            />
           </div>
 
           {/* Title & Metadata */}

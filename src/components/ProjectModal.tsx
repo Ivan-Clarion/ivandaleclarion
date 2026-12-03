@@ -4,6 +4,7 @@ import { ArrowUpRight, Calendar, Globe, Layers, Pencil } from "lucide-react";
 import type { ProjectItem } from "@/data/portfolio";
 import { useAuth } from "@/context/AuthContext";
 import { FloatingModal } from "./FloatingModal";
+import { ModalPreviewImage } from "./ModalPreviewImage";
 import { PortfolioIcon } from "./PortfolioIcon";
 
 interface ProjectModalProps {
@@ -39,46 +40,44 @@ export function ProjectModal({ project, onClose, onEdit }: ProjectModalProps) {
         <div className="p-6 sm:p-8 flex flex-col gap-6">
           {/* Snapshot of the Website Image */}
           <div className="relative w-full aspect-[16/9] rounded-[1.5rem] overflow-hidden border border-outline-variant/40 bg-gradient-to-br from-surface-container-low via-surface-container to-surface-container-high shadow-inner">
-            {project.image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={project.image}
-                alt={`${project.title} website snapshot`}
-                className="w-full h-full object-cover object-top"
-              />
-            ) : (
-              /* Monochrome Website Browser Snapshot Placeholder */
-              <div className="w-full h-full flex flex-col">
-                {/* Browser Chrome Bar */}
-                <div className="flex items-center gap-2 px-4 py-2.5 bg-surface-container-lowest/80 border-b border-outline-variant/30">
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-outline-variant/80" />
-                    <span className="w-2.5 h-2.5 rounded-full bg-outline-variant/60" />
-                    <span className="w-2.5 h-2.5 rounded-full bg-outline-variant/40" />
+            <ModalPreviewImage
+              src={project.image}
+              alt={`${project.title} website snapshot`}
+              imgClassName="w-full h-full object-cover object-top"
+              fallback={
+                /* Monochrome Website Browser Snapshot Placeholder */
+                <div className="w-full h-full flex flex-col">
+                  {/* Browser Chrome Bar */}
+                  <div className="flex items-center gap-2 px-4 py-2.5 bg-surface-container-lowest/80 border-b border-outline-variant/30">
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-full bg-outline-variant/80" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-outline-variant/60" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-outline-variant/40" />
+                    </div>
+                    <div className="ml-2 flex-1 max-w-xs px-3 py-1 rounded-full bg-surface-container-low border border-outline-variant/30 text-[10px] text-on-surface-variant flex items-center gap-1.5 truncate">
+                      <Globe className="w-3 h-3 shrink-0" />
+                      <span className="truncate">{project.liveUrl.replace(/^https?:\/\//, "")}</span>
+                    </div>
                   </div>
-                  <div className="ml-2 flex-1 max-w-xs px-3 py-1 rounded-full bg-surface-container-low border border-outline-variant/30 text-[10px] text-on-surface-variant flex items-center gap-1.5 truncate">
-                    <Globe className="w-3 h-3 shrink-0" />
-                    <span className="truncate">{project.liveUrl.replace(/^https?:\/\//, "")}</span>
-                  </div>
-                </div>
 
-                {/* Snapshot Wireframe Preview */}
-                <div className="relative flex-1 p-6 flex flex-col items-center justify-center text-center gap-3 overflow-hidden">
-                  <div className="absolute -bottom-16 -right-12 w-48 h-48 rounded-full bg-primary/5 blur-2xl pointer-events-none" />
-                  <div className="w-12 h-12 rounded-2xl bg-primary text-on-primary flex items-center justify-center shadow-md">
-                    <PortfolioIcon name={project.icon} className="w-6 h-6" />
-                  </div>
-                  <div className="flex flex-col gap-1 max-w-md">
-                    <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-on-surface-variant">
-                      Website Preview Snapshot
-                    </span>
-                    <p className="font-headline text-lg sm:text-xl font-bold text-on-surface tracking-tight">
-                      {project.title}
-                    </p>
+                  {/* Snapshot Wireframe Preview */}
+                  <div className="relative flex-1 p-6 flex flex-col items-center justify-center text-center gap-3 overflow-hidden">
+                    <div className="absolute -bottom-16 -right-12 w-48 h-48 rounded-full bg-primary/5 blur-2xl pointer-events-none" />
+                    <div className="w-12 h-12 rounded-2xl bg-primary text-on-primary flex items-center justify-center shadow-md">
+                      <PortfolioIcon name={project.icon} className="w-6 h-6" />
+                    </div>
+                    <div className="flex flex-col gap-1 max-w-md">
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-on-surface-variant">
+                        Website Preview Snapshot
+                      </span>
+                      <p className="font-headline text-lg sm:text-xl font-bold text-on-surface tracking-tight">
+                        {project.title}
+                      </p>
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              }
+            />
           </div>
 
           {/* System Name & Issued Date */}
