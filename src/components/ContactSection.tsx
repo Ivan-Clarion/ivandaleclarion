@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
+import dynamic from "next/dynamic";
+import { m } from "framer-motion";
 import { Check, Copy, Mail, Phone, PhoneCall, Plus } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -17,8 +18,12 @@ import {
   pillItemVariants,
   staggerContainerVariants,
 } from "@/lib/motion";
-import { EditContactModal } from "./EditContactModal";
 import { ContactSkeleton } from "./Skeletons";
+
+const EditContactModal = dynamic(
+  () => import("./EditContactModal").then((mod) => mod.EditContactModal),
+  { ssr: false }
+);
 
 function buildTelHref(phone: string): string {
   const cleaned = phone.replace(/[^\d+]/g, "");
@@ -65,7 +70,7 @@ export function ContactSection() {
       className="relative w-full py-20 px-6 md:px-12 border-t border-outline-variant/30 overflow-hidden scroll-mt-24"
     >
       <div className="max-w-7xl mx-auto relative z-10">
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: 32, scale: 0.98 }}
           whileInView={{ opacity: 1, y: 0, scale: 1 }}
           viewport={VIEWPORT_SOME}
@@ -83,14 +88,14 @@ export function ContactSection() {
             <circle cx="24" cy="14" r="8" />
           </svg>
 
-          <motion.div
+          <m.div
             variants={staggerContainerVariants}
             initial="hidden"
             whileInView="visible"
             viewport={VIEWPORT_SOME}
             className="relative z-10 flex flex-col gap-10"
           >
-            <motion.div
+            <m.div
               variants={fadeUpVariants}
               className="flex flex-col sm:flex-row sm:items-start justify-between gap-6"
             >
@@ -116,7 +121,7 @@ export function ContactSection() {
                   Add Contact
                 </button>
               )}
-            </motion.div>
+            </m.div>
 
             {loading.contact ? (
               <ContactSkeleton />
@@ -124,7 +129,7 @@ export function ContactSection() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-stretch">
               {/* Direct Channels */}
               <div className="flex flex-col gap-4">
-                <motion.button
+                <m.button
                   type="button"
                   variants={cardItemVariants}
                   onClick={handleCopyEmail}
@@ -158,9 +163,9 @@ export function ContactSection() {
                       <Copy className="w-[18px] h-[18px]" />
                     )}
                   </div>
-                </motion.button>
+                </m.button>
 
-                <motion.a
+                <m.a
                   variants={cardItemVariants}
                   href={buildTelHref(contact.phone)}
                   className="group flex items-center justify-between p-5 rounded-2xl bg-white/5 border border-white/10 hover:border-white/30 hover:bg-white/10 transition-all duration-300 flex-1"
@@ -181,11 +186,11 @@ export function ContactSection() {
                   <div className="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center text-white/70 group-hover:bg-white group-hover:text-black transition-all shrink-0">
                     <PhoneCall className="w-[18px] h-[18px]" />
                   </div>
-                </motion.a>
+                </m.a>
               </div>
 
               {/* Socials Card */}
-              <motion.div
+              <m.div
                 variants={cardItemVariants}
                 className="flex flex-col justify-between p-6 sm:p-8 rounded-2xl bg-white/5 border border-white/10"
               >
@@ -205,7 +210,7 @@ export function ContactSection() {
                 <div className="pt-6 mt-4 border-t border-white/10">
                   <div className="flex items-center gap-4 flex-wrap">
                     {contact.socials.linkedin && (
-                      <motion.a
+                      <m.a
                         variants={pillItemVariants}
                         href={contact.socials.linkedin}
                         target="_blank"
@@ -216,11 +221,11 @@ export function ContactSection() {
                         <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24">
                           <path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z" />
                         </svg>
-                      </motion.a>
+                      </m.a>
                     )}
 
                     {contact.socials.github && (
-                      <motion.a
+                      <m.a
                         variants={pillItemVariants}
                         href={contact.socials.github}
                         target="_blank"
@@ -235,11 +240,11 @@ export function ContactSection() {
                             d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
                           />
                         </svg>
-                      </motion.a>
+                      </m.a>
                     )}
 
                     {contact.socials.facebook && (
-                      <motion.a
+                      <m.a
                         variants={pillItemVariants}
                         href={contact.socials.facebook}
                         target="_blank"
@@ -250,23 +255,25 @@ export function ContactSection() {
                         <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24">
                           <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
                         </svg>
-                      </motion.a>
+                      </m.a>
                     )}
                   </div>
                 </div>
-              </motion.div>
+              </m.div>
             </div>
             )}
-          </motion.div>
-        </motion.div>
+          </m.div>
+        </m.div>
       </div>
 
-      <EditContactModal
-        isOpen={isEditModalOpen}
-        initialContact={contact}
-        onSave={updateContact}
-        onClose={() => setIsEditModalOpen(false)}
-      />
+      {isEditModalOpen && (
+        <EditContactModal
+          isOpen={isEditModalOpen}
+          initialContact={contact}
+          onSave={updateContact}
+          onClose={() => setIsEditModalOpen(false)}
+        />
+      )}
     </section>
   );
 }

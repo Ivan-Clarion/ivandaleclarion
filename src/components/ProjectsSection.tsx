@@ -1,7 +1,8 @@
 "use client";
 
 import { memo, useCallback, useRef, useState } from "react";
-import { AnimatePresence, motion, useInView } from "framer-motion";
+import dynamic from "next/dynamic";
+import { AnimatePresence, m, useInView } from "framer-motion";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
 import type { ProjectItem } from "@/data/portfolio";
 import { useAuth } from "@/context/AuthContext";
@@ -17,10 +18,17 @@ import {
   cardItemVariants,
   staggerContainerVariants,
 } from "@/lib/motion";
-import { AddProjectModal } from "./AddProjectModal";
 import { PortfolioIcon } from "./PortfolioIcon";
-import { ProjectModal } from "./ProjectModal";
 import { ProjectsSkeleton } from "./Skeletons";
+
+const ProjectModal = dynamic(
+  () => import("./ProjectModal").then((mod) => mod.ProjectModal),
+  { ssr: false }
+);
+const AddProjectModal = dynamic(
+  () => import("./AddProjectModal").then((mod) => mod.AddProjectModal),
+  { ssr: false }
+);
 
 const ITEMS_PER_PAGE = 8;
 
@@ -38,7 +46,7 @@ const ProjectCard = memo(function ProjectCard({
   onDelete,
 }: ProjectCardProps) {
   return (
-    <motion.div
+    <m.div
       variants={cardItemVariants}
       className="group relative flex flex-col justify-between p-6 rounded-[2rem] bg-surface-container-lowest/80 backdrop-blur-md border border-outline-variant/40 shadow-[0_8px_32px_rgba(0,0,0,0.04)] hover:shadow-[0_12px_40px_rgba(0,0,0,0.08)] hover:scale-[1.01] hover:border-primary/40 transition-all duration-300 min-h-[320px] h-full"
     >
@@ -87,7 +95,7 @@ const ProjectCard = memo(function ProjectCard({
           <ArrowUpRight className="w-3.5 h-3.5" />
         </button>
       </div>
-    </motion.div>
+    </m.div>
   );
 });
 
@@ -136,7 +144,7 @@ export function ProjectsSection() {
     >
       <div className="max-w-7xl mx-auto flex flex-col gap-12 relative z-10">
         {/* Heading — Justify Between */}
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: 26 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={VIEWPORT_ONCE}
@@ -170,7 +178,7 @@ export function ProjectsSection() {
               </button>
             </div>
           )}
-        </motion.div>
+        </m.div>
 
         {loading.projects ? (
           <ProjectsSkeleton />
@@ -179,7 +187,7 @@ export function ProjectsSection() {
             {/* Grid */}
             <div ref={gridRef} className="w-full">
               <AnimatePresence mode="wait">
-                <motion.div
+                <m.div
                   key={currentPage}
                   variants={staggerContainerVariants}
                   initial="hidden"
@@ -196,7 +204,7 @@ export function ProjectsSection() {
                       onDelete={handleDelete}
                     />
                   ))}
-                </motion.div>
+                </m.div>
               </AnimatePresence>
 
               {projects.length === 0 && (
@@ -207,7 +215,7 @@ export function ProjectsSection() {
             </div>
 
             {/* Pagination */}
-            <motion.div
+            <m.div
               initial={{ opacity: 0, y: 16 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={VIEWPORT_ONCE}
@@ -257,25 +265,29 @@ export function ProjectsSection() {
                   <ChevronRight className="w-[18px] h-[18px]" />
                 </button>
               </div>
-            </motion.div>
+            </m.div>
           </>
         )}
       </div>
 
-      <ProjectModal
-        project={selectedProject}
-        onClose={() => setSelectedProject(null)}
-        onEdit={isAdmin ? handleEdit : undefined}
-      />
-      <AddProjectModal
-        isOpen={isAddModalOpen}
-        initialProject={editingProject}
-        onSaved={(updated) => setSelectedProject(updated)}
-        onClose={() => {
-          setIsAddModalOpen(false);
-          setEditingProject(null);
-        }}
-      />
+      {selectedProject !== null && (
+        <ProjectModal
+          project={selectedProject}
+          onClose={() => setSelectedProject(null)}
+          onEdit={isAdmin ? handleEdit : undefined}
+        />
+      )}
+      {isAddModalOpen && (
+        <AddProjectModal
+          isOpen={isAddModalOpen}
+          initialProject={editingProject}
+          onSaved={(updated) => setSelectedProject(updated)}
+          onClose={() => {
+            setIsAddModalOpen(false);
+            setEditingProject(null);
+          }}
+        />
+      )}
     </section>
   );
 }

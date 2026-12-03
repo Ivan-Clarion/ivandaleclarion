@@ -56,7 +56,7 @@ function formatUpdatedDateIso(iso?: string | null): string | undefined {
 
 export async function getCachedProfile(): Promise<CvFileInfo> {
   "use cache";
-  cacheLife("minutes");
+  cacheLife("hours");
   cacheTag(PORTFOLIO_CACHE_TAGS.profile);
 
   const client = createScopedSupabaseClient();
@@ -85,7 +85,7 @@ export async function getCachedProfile(): Promise<CvFileInfo> {
 
 export async function getCachedTechStack(): Promise<string[]> {
   "use cache";
-  cacheLife("minutes");
+  cacheLife("hours");
   cacheTag(PORTFOLIO_CACHE_TAGS.stack);
 
   const client = createScopedSupabaseClient();
@@ -107,7 +107,7 @@ export async function getCachedTechStack(): Promise<string[]> {
 
 export async function getCachedExperiences(): Promise<ExperienceItem[]> {
   "use cache";
-  cacheLife("minutes");
+  cacheLife("hours");
   cacheTag(PORTFOLIO_CACHE_TAGS.experiences);
 
   const client = createScopedSupabaseClient();
@@ -138,7 +138,7 @@ export async function getCachedExperiences(): Promise<ExperienceItem[]> {
 
 export async function getCachedCertifications(): Promise<CertificationItem[]> {
   "use cache";
-  cacheLife("minutes");
+  cacheLife("hours");
   cacheTag(PORTFOLIO_CACHE_TAGS.certifications);
 
   const client = createScopedSupabaseClient();
@@ -182,7 +182,7 @@ export async function getCachedCertifications(): Promise<CertificationItem[]> {
 
 export async function getCachedProjects(): Promise<ProjectItem[]> {
   "use cache";
-  cacheLife("minutes");
+  cacheLife("hours");
   cacheTag(PORTFOLIO_CACHE_TAGS.projects);
 
   const client = createScopedSupabaseClient();
@@ -231,7 +231,7 @@ export async function getCachedProjects(): Promise<ProjectItem[]> {
 
 export async function getCachedContact(): Promise<ContactInfo> {
   "use cache";
-  cacheLife("minutes");
+  cacheLife("hours");
   cacheTag(PORTFOLIO_CACHE_TAGS.contact);
 
   const client = createScopedSupabaseClient();
@@ -261,6 +261,9 @@ export async function getCachedContact(): Promise<ContactInfo> {
 }
 
 export async function getCachedInitialPortfolio(): Promise<InitialPortfolioPayload> {
+  "use cache";
+  cacheLife("hours");
+
   if (!isSupabaseConfigured) {
     return {
       state: DEFAULT_PORTFOLIO_STATE,

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { cacheLife } from "next/cache";
 import { PortfolioProvider } from "@/context/PortfolioContext";
 import { getCachedInitialPortfolio } from "@/lib/portfolioServer";
 import { Navbar } from "@/components/Navbar";
@@ -10,6 +11,8 @@ import { ContactSection } from "@/components/ContactSection";
 import { PortfolioPageSkeleton } from "@/components/Skeletons";
 
 async function PortfolioDataShell() {
+  "use cache";
+  cacheLife("hours");
   const initialData = await getCachedInitialPortfolio();
 
   return (

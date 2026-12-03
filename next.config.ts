@@ -1,10 +1,16 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
   serverExternalPackages: ["playwright-core"],
+  images: {
+    formats: ["image/avif", "image/webp"],
+  },
+  experimental: {
+    inlineCss: true,
+    optimizePackageImports: ["lucide-react", "framer-motion"],
+  },
   turbopack: {
     rules: {
       "*.css": {

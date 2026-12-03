@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Image from "next/image";
-import { motion, useInView } from "framer-motion";
+import { m } from "framer-motion";
 import { ArrowRight, Check, FileText, Pencil, Plus, Trash2, X } from "lucide-react";
+import portraitImage from "../../public/images/ivan-portrait.png";
 import { PROFILE } from "@/data/portfolio";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -12,18 +14,20 @@ import {
   usePortfolioActions,
   usePortfolioLoading,
 } from "@/context/PortfolioContext";
-import {
-  MOTION_EASE,
-  VIEWPORT_SOME,
-  fadeUpVariants,
-  fastStaggerContainerVariants,
-  pillItemVariants,
-  staggerContainerVariants,
-} from "@/lib/motion";
-import { AddTechStackModal } from "./AddTechStackModal";
-import { CvPreviewModal } from "./CvPreviewModal";
-import { ReplaceCvModal } from "./ReplaceCvModal";
 import { TechStackSkeleton } from "./Skeletons";
+
+const CvPreviewModal = dynamic(
+  () => import("./CvPreviewModal").then((mod) => mod.CvPreviewModal),
+  { ssr: false }
+);
+const ReplaceCvModal = dynamic(
+  () => import("./ReplaceCvModal").then((mod) => mod.ReplaceCvModal),
+  { ssr: false }
+);
+const AddTechStackModal = dynamic(
+  () => import("./AddTechStackModal").then((mod) => mod.AddTechStackModal),
+  { ssr: false }
+);
 
 export function HeroSection() {
   const { isAdmin } = useAuth();
@@ -39,11 +43,11 @@ export function HeroSection() {
   const [cvNotice, setCvNotice] = useState<string | null>(null);
   const [animateAccents, setAnimateAccents] = useState(false);
   const cvNoticeTimerRef = useRef<number | null>(null);
-  const stackRef = useRef<HTMLDivElement>(null);
-  const isStackInView = useInView(stackRef, VIEWPORT_SOME);
 
   useEffect(() => {
-    const mediaQuery = window.matchMedia("(min-width: 768px) and (prefers-reduced-motion: no-preference)");
+    const mediaQuery = window.matchMedia(
+      "(min-width: 768px) and (prefers-reduced-motion: no-preference)"
+    );
     const update = () => setAnimateAccents(mediaQuery.matches);
     update();
     mediaQuery.addEventListener("change", update);
@@ -90,33 +94,18 @@ export function HeroSection() {
 
       <div className="relative max-w-7xl mx-auto px-6 md:px-12 pt-16 md:pt-24 pb-20 z-10">
         <div className="flex flex-col lg:flex-row items-center justify-between gap-12 lg:gap-16">
-          {/* Left Column */}
-          <motion.div
-            variants={staggerContainerVariants}
-            initial="hidden"
-            whileInView="visible"
-            viewport={VIEWPORT_SOME}
-            className="flex-1 flex flex-col items-start max-w-2xl"
-          >
-            <motion.h1
-              variants={fadeUpVariants}
-              className="font-headline text-4xl sm:text-5xl lg:text-[54px] font-bold text-on-surface tracking-tight leading-[1.12] mb-6"
-            >
+          {/* Left Column — immediately visible on SSR paint for optimal LCP */}
+          <div className="flex-1 flex flex-col items-start max-w-2xl">
+            <h1 className="font-headline text-4xl sm:text-5xl lg:text-[54px] font-bold text-on-surface tracking-tight leading-[1.12] mb-6">
               {PROFILE.headline}
-            </motion.h1>
+            </h1>
 
-            <motion.p
-              variants={fadeUpVariants}
-              className="text-on-surface-variant text-lg md:text-xl leading-relaxed mb-8 max-w-xl"
-            >
+            <p className="text-on-surface-variant text-lg md:text-xl leading-relaxed mb-8 max-w-xl">
               {PROFILE.bio}
-            </motion.p>
+            </p>
 
             {/* Primary & Secondary CTAs */}
-            <motion.div
-              variants={fadeUpVariants}
-              className="flex flex-wrap items-center gap-4 mb-12"
-            >
+            <div className="flex flex-wrap items-center gap-4 mb-12">
               <a
                 href="#projects"
                 className="px-8 py-3.5 rounded-full bg-primary text-on-primary text-[14px] font-medium tracking-[0.01em] transition-all duration-300 hover:scale-[1.02] shadow-[0_8px_24px_rgba(0,0,0,0.15)] flex items-center gap-2 group"
@@ -154,13 +143,10 @@ export function HeroSection() {
                   </button>
                 )}
               </div>
-            </motion.div>
+            </div>
 
             {/* Core Technologies & Stack */}
-            <motion.div
-              variants={fadeUpVariants}
-              className="flex flex-col gap-3 w-full border-t border-outline-variant/30 pt-6"
-            >
+            <div className="flex flex-col gap-3 w-full border-t border-outline-variant/30 pt-6">
               <div className="flex items-center justify-between gap-3 flex-wrap">
                 <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-on-surface-variant">
                   Core Technologies &amp; Stack
@@ -202,91 +188,84 @@ export function HeroSection() {
                 )}
               </div>
 
-              <div ref={stackRef} className="w-full">
-              {loading.coreStack ? (
-                <TechStackSkeleton />
-              ) : (
-                <motion.div
-                  variants={fastStaggerContainerVariants}
-                  initial="hidden"
-                  animate={isStackInView ? "visible" : "hidden"}
-                  className="flex flex-wrap items-center gap-2"
-                >
-                  {coreStack.map((tech) =>
-                    selectDeleteActive ? (
-                      <motion.button
-                        key={tech}
-                        variants={pillItemVariants}
-                        type="button"
-                        onClick={() => void removeTechStackItem(tech)}
-                        aria-label={`Delete ${tech}`}
-                        title={`Click to delete ${tech}`}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-surface-container-lowest/95 md:bg-surface-container-lowest/90 md:backdrop-blur-sm border border-red-500/40 text-on-surface hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 text-[12px] font-medium tracking-[0.02em] transition-all cursor-pointer group"
-                      >
-                        <span>{tech}</span>
-                        <span className="w-4 h-4 rounded-full bg-red-500/15 text-red-600 dark:text-red-400 flex items-center justify-center group-hover:bg-red-500 group-hover:text-white transition-colors">
-                          <X className="w-3 h-3" />
+              <div className="w-full">
+                {loading.coreStack ? (
+                  <TechStackSkeleton />
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {coreStack.map((tech) =>
+                      selectDeleteActive ? (
+                        <button
+                          key={tech}
+                          type="button"
+                          onClick={() => void removeTechStackItem(tech)}
+                          aria-label={`Delete ${tech}`}
+                          title={`Click to delete ${tech}`}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-surface-container-lowest/95 md:bg-surface-container-lowest/90 md:backdrop-blur-sm border border-red-500/40 text-on-surface hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 text-[12px] font-medium tracking-[0.02em] transition-all cursor-pointer group"
+                        >
+                          <span>{tech}</span>
+                          <span className="w-4 h-4 rounded-full bg-red-500/15 text-red-600 dark:text-red-400 flex items-center justify-center group-hover:bg-red-500 group-hover:text-white transition-colors">
+                            <X className="w-3 h-3" />
+                          </span>
+                        </button>
+                      ) : (
+                        <span
+                          key={tech}
+                          className="px-3.5 py-1 rounded-full bg-surface-container-lowest/95 md:bg-surface-container-lowest/70 md:backdrop-blur-sm border border-outline-variant/30 text-on-surface text-[12px] font-medium tracking-[0.02em]"
+                        >
+                          {tech}
                         </span>
-                      </motion.button>
-                    ) : (
-                      <motion.span
-                        key={tech}
-                        variants={pillItemVariants}
-                        className="px-3.5 py-1 rounded-full bg-surface-container-lowest/95 md:bg-surface-container-lowest/70 md:backdrop-blur-sm border border-outline-variant/30 text-on-surface text-[12px] font-medium tracking-[0.02em]"
-                      >
-                        {tech}
-                      </motion.span>
-                    )
-                  )}
-                  {coreStack.length === 0 && (
-                    <span className="text-xs text-on-surface-variant">
-                      No technologies added yet.
-                    </span>
-                  )}
-                </motion.div>
-              )}
+                      )
+                    )}
+                    {coreStack.length === 0 && (
+                      <span className="text-xs text-on-surface-variant">
+                        No technologies added yet.
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
-            </motion.div>
-          </motion.div>
+            </div>
+          </div>
 
-          {/* Right Column — Portrait Card */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 28 }}
-            whileInView={{ opacity: 1, scale: 1, y: 0 }}
-            viewport={VIEWPORT_SOME}
-            transition={{ duration: 0.7, delay: 0.14, ease: MOTION_EASE }}
-            className="flex-1 flex justify-center items-center w-full max-w-lg lg:max-w-none relative py-8"
-          >
+          {/* Right Column — Portrait Card (immediately visible for optimal LCP) */}
+          <div className="flex-1 flex justify-center items-center w-full max-w-lg lg:max-w-none relative py-8">
             <div className="relative w-[340px] h-[430px] sm:w-[400px] sm:h-[490px] flex items-center justify-center">
               {/* Geometric SVG Accents — static on mobile to keep compositor idle */}
-              <motion.svg
+              <m.svg
                 animate={animateAccents ? { y: [0, -5, 0] } : undefined}
-                transition={animateAccents ? { duration: 5, repeat: Infinity, ease: "easeInOut" } : undefined}
+                transition={
+                  animateAccents ? { duration: 5, repeat: Infinity, ease: "easeInOut" } : undefined
+                }
                 className="absolute -top-6 left-2 w-14 h-8 text-on-surface/40 pointer-events-none stroke-current fill-none stroke-[2.5]"
                 viewBox="0 0 56 32"
               >
                 <path d="M2,24 L14,8 L26,24 L38,8 L50,24" />
-              </motion.svg>
+              </m.svg>
 
-              <motion.svg
+              <m.svg
                 animate={animateAccents ? { rotate: [0, 8, 0] } : undefined}
-                transition={animateAccents ? { duration: 7, repeat: Infinity, ease: "easeInOut" } : undefined}
+                transition={
+                  animateAccents ? { duration: 7, repeat: Infinity, ease: "easeInOut" } : undefined
+                }
                 className="absolute top-2 right-4 w-10 h-10 text-on-surface/35 pointer-events-none stroke-current fill-none stroke-[2]"
                 viewBox="0 0 36 36"
               >
                 <circle cx="18" cy="18" r="13" />
                 <circle cx="24" cy="14" r="8" />
-              </motion.svg>
+              </m.svg>
 
-              <motion.svg
+              <m.svg
                 animate={animateAccents ? { y: [0, 6, 0] } : undefined}
-                transition={animateAccents ? { duration: 6, repeat: Infinity, ease: "easeInOut" } : undefined}
+                transition={
+                  animateAccents ? { duration: 6, repeat: Infinity, ease: "easeInOut" } : undefined
+                }
                 className="absolute bottom-8 left-0 w-16 h-16 text-on-surface/40 pointer-events-none stroke-current fill-none stroke-[2]"
                 viewBox="0 0 48 48"
               >
                 <polygon points="6,40 42,24 6,8" />
                 <polygon points="12,36 36,24 12,14" />
-              </motion.svg>
+              </m.svg>
 
               <div className="absolute bottom-4 right-4 text-on-surface/40 pointer-events-none text-2xl font-light leading-none select-none">
                 +
@@ -299,10 +278,10 @@ export function HeroSection() {
               <div className="relative w-[280px] h-[360px] sm:w-[330px] sm:h-[420px] rounded-[2.2rem] bg-gradient-to-tr from-surface-container-highest via-surface-container to-surface-container-low border border-outline-variant/40 shadow-lg md:shadow-[0_20px_50px_rgba(0,0,0,0.12)] overflow-hidden -rotate-4 transition-transform duration-500 hover:rotate-0 flex items-end justify-center group">
                 <div className="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/80 via-transparent to-transparent z-10 pointer-events-none" />
                 <Image
-                  src={PROFILE.portraitSrc}
+                  src={portraitImage}
                   alt={PROFILE.name}
                   fill
-                  priority
+                  preload
                   sizes="(max-width: 640px) 280px, 330px"
                   className="object-cover object-top md:transition-transform md:duration-500 md:group-hover:scale-105 md:contrast-125"
                 />
@@ -316,18 +295,24 @@ export function HeroSection() {
                 </div>
               </div>
             </div>
-          </motion.div>
+          </div>
         </div>
       </div>
 
-      {/* Modals */}
-      <CvPreviewModal
-        isOpen={isCvPreviewOpen}
-        cvFile={cvFile}
-        onClose={() => setIsCvPreviewOpen(false)}
-      />
-      <ReplaceCvModal isOpen={isCvModalOpen} onClose={() => setIsCvModalOpen(false)} />
-      <AddTechStackModal isOpen={isAddStackOpen} onClose={() => setIsAddStackOpen(false)} />
+      {/* Modals — loaded on demand */}
+      {isCvPreviewOpen && (
+        <CvPreviewModal
+          isOpen={isCvPreviewOpen}
+          cvFile={cvFile}
+          onClose={() => setIsCvPreviewOpen(false)}
+        />
+      )}
+      {isCvModalOpen && (
+        <ReplaceCvModal isOpen={isCvModalOpen} onClose={() => setIsCvModalOpen(false)} />
+      )}
+      {isAddStackOpen && (
+        <AddTechStackModal isOpen={isAddStackOpen} onClose={() => setIsAddStackOpen(false)} />
+      )}
     </section>
   );
 }

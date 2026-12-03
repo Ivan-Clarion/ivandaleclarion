@@ -1,37 +1,11 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import {
+  isSupabaseConfigured,
+  supabaseAnonKey,
+  supabaseUrl,
+} from "./supabaseConfig";
 
-function cleanEnv(value?: string): string {
-  if (!value) return "";
-  return value.trim().replace(/^["']|["']$/g, "").trim();
-}
-
-// Explicit static process.env reads so Next.js inlines NEXT_PUBLIC_* into client bundles.
-// Also supports Supabase's newer publishable key names and server-only fallbacks on Vercel.
-const rawUrl =
-  cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_URL) ||
-  cleanEnv(process.env.SUPABASE_URL);
-
-const rawAnonKey =
-  cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) ||
-  cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) ||
-  cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY) ||
-  cleanEnv(process.env.SUPABASE_ANON_KEY) ||
-  cleanEnv(process.env.SUPABASE_PUBLISHABLE_KEY);
-
-function isValidHttpUrl(value: string): boolean {
-  if (!value || value.includes("your-project-ref")) return false;
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
-}
-
-export const isSupabaseConfigured =
-  isValidHttpUrl(rawUrl) &&
-  rawAnonKey.length > 0 &&
-  !rawAnonKey.includes("your-supabase-anon-key");
+export { isSupabaseConfigured };
 
 let browserClient: SupabaseClient | null = null;
 
@@ -40,7 +14,7 @@ export function getSupabaseClient(): SupabaseClient | null {
     return null;
   }
   if (!browserClient) {
-    browserClient = createClient(rawUrl, rawAnonKey, {
+    browserClient = createClient(supabaseUrl, supabaseAnonKey, {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
@@ -55,7 +29,7 @@ export function createScopedSupabaseClient(accessToken?: string): SupabaseClient
   if (!isSupabaseConfigured) {
     return null;
   }
-  return createClient(rawUrl, rawAnonKey, {
+  return createClient(supabaseUrl, supabaseAnonKey, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
@@ -69,5 +43,3 @@ export function createScopedSupabaseClient(accessToken?: string): SupabaseClient
       : undefined,
   });
 }
-
-export const supabase = getSupabaseClient();

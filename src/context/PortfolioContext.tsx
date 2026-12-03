@@ -43,12 +43,17 @@ import {
   type PortfolioCacheTag,
   type PortfolioState,
 } from "@/lib/portfolioTypes";
-import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
-import {
-  dataUrlToFile,
-  deletePortfolioAsset,
-  uploadPortfolioAsset,
-} from "@/lib/supabaseStorage";
+import { isSupabaseConfigured } from "@/lib/supabaseConfig";
+
+async function loadSupabaseClient() {
+  if (!isSupabaseConfigured) return null;
+  const { getSupabaseClient } = await import("@/lib/supabase");
+  return getSupabaseClient();
+}
+
+async function loadSupabaseStorage() {
+  return import("@/lib/supabaseStorage");
+}
 
 export type { AddCertificationInput, AddProjectInput };
 
@@ -112,7 +117,7 @@ async function fetchServerPortfolioFallback(): Promise<Partial<PortfolioState> |
 }
 
 async function fetchLiveSupabaseSnapshot(): Promise<Partial<PortfolioState> | null> {
-  const client = getSupabaseClient();
+  const client = await loadSupabaseClient();
   if (!client) {
     return fetchServerPortfolioFallback();
   }
@@ -244,7 +249,7 @@ interface PortfolioProviderProps {
 }
 
 export function PortfolioProvider({ initialData, children }: PortfolioProviderProps) {
-  const { accessToken } = useAuth();
+  const { accessToken, isAdmin } = useAuth();
   const accessTokenRef = useRef<string | null>(accessToken);
   useEffect(() => {
     accessTokenRef.current = accessToken;
@@ -331,17 +336,11 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
       };
     }
 
-    // 1. Server already prerendered live Supabase data: persist immediately as client cache,
-    //    then silently diff against live Supabase so any DB edits reflect without re-rendering unchanged slices.
+    // 1. Server already prerendered live Supabase data (with tag-based on-demand revalidation):
+    //    persist immediately as client cache without downloading @supabase/supabase-js for anonymous visitors.
     if (initialSource === "supabase") {
       writeClientCache(store.getState(), "supabase");
       store.setLoading(false);
-
-      void fetchLiveSupabaseSnapshot().then((snapshot) => {
-        if (!active || !snapshot) return;
-        // mergeSnapshot diffs per slice & preserves item references — zero re-renders for unchanged slices
-        store.mergeSnapshot(snapshot, { persist: true, source: "supabase" });
-      });
 
       return () => {
         active = false;
@@ -361,11 +360,27 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
     };
   }, [store, initialSource, refreshPortfolio]);
 
+  // When an admin signs in, silently sync live DB state so edits always start from latest rows
+  useEffect(() => {
+    if (!isAdmin || !isSupabaseConfigured) return;
+    let active = true;
+
+    void fetchLiveSupabaseSnapshot().then((snapshot) => {
+      if (!active || !snapshot) return;
+      store.mergeSnapshot(snapshot, { persist: true, source: "supabase" });
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [isAdmin, store]);
+
   const replaceCvFile = useCallback(
     async (file: File) => {
-      const client = getSupabaseClient();
+      const client = await loadSupabaseClient();
       if (!client) throw new Error("Supabase is not configured.");
 
+      const { deletePortfolioAsset, uploadPortfolioAsset } = await loadSupabaseStorage();
       const previousPath = store.getSlice("cvFile").storagePath;
       const uploaded = await uploadPortfolioAsset(file, "cv");
 
@@ -423,7 +438,7 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
 
   const addTechStackItems = useCallback(
     async (items: string[]) => {
-      const client = getSupabaseClient();
+      const client = await loadSupabaseClient();
       if (!client) throw new Error("Supabase is not configured.");
 
       const currentStack = store.getSlice("coreStack");
@@ -460,7 +475,7 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
 
   const removeTechStackItem = useCallback(
     async (tech: string) => {
-      const client = getSupabaseClient();
+      const client = await loadSupabaseClient();
       if (!client) throw new Error("Supabase is not configured.");
 
       const { error } = await client.from("tech_stack").delete().eq("name", tech);
@@ -478,7 +493,7 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
 
   const addExperience = useCallback(
     async (item: Omit<ExperienceItem, "id">) => {
-      const client = getSupabaseClient();
+      const client = await loadSupabaseClient();
       if (!client) throw new Error("Supabase is not configured.");
 
       const { data, error } = await client
@@ -518,7 +533,7 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
 
   const deleteExperience = useCallback(
     async (id: string) => {
-      const client = getSupabaseClient();
+      const client = await loadSupabaseClient();
       if (!client) throw new Error("Supabase is not configured.");
 
       const { error } = await client.from("work_experiences").delete().eq("id", id);
@@ -536,9 +551,11 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
 
   const addCertification = useCallback(
     async (input: AddCertificationInput) => {
-      const client = getSupabaseClient();
+      const client = await loadSupabaseClient();
       if (!client) throw new Error("Supabase is not configured.");
 
+      const { dataUrlToFile, deletePortfolioAsset, uploadPortfolioAsset } =
+        await loadSupabaseStorage();
       let imageUrl: string | null = null;
       let storagePath: string | null = null;
 
@@ -607,9 +624,11 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
 
   const updateCertification = useCallback(
     async (id: string, input: AddCertificationInput): Promise<CertificationItem> => {
-      const client = getSupabaseClient();
+      const client = await loadSupabaseClient();
       if (!client) throw new Error("Supabase is not configured.");
 
+      const { dataUrlToFile, deletePortfolioAsset, uploadPortfolioAsset } =
+        await loadSupabaseStorage();
       const existing = store.getSlice("certifications").find((cert) => cert.id === id);
       const previousStoragePath = existing?.imageStoragePath ?? null;
 
@@ -692,7 +711,7 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
 
   const deleteCertification = useCallback(
     async (id: string) => {
-      const client = getSupabaseClient();
+      const client = await loadSupabaseClient();
       if (!client) throw new Error("Supabase is not configured.");
 
       const target = store.getSlice("certifications").find((cert) => cert.id === id);
@@ -700,6 +719,7 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
       if (error) throw new Error(error.message);
 
       if (target?.imageStoragePath) {
+        const { deletePortfolioAsset } = await loadSupabaseStorage();
         void deletePortfolioAsset(target.imageStoragePath);
       }
 
@@ -715,9 +735,11 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
 
   const addProject = useCallback(
     async (input: AddProjectInput) => {
-      const client = getSupabaseClient();
+      const client = await loadSupabaseClient();
       if (!client) throw new Error("Supabase is not configured.");
 
+      const { dataUrlToFile, deletePortfolioAsset, uploadPortfolioAsset } =
+        await loadSupabaseStorage();
       let snapshotUrl: string | null = null;
       let storagePath: string | null = null;
 
@@ -792,9 +814,11 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
 
   const updateProject = useCallback(
     async (id: string, input: AddProjectInput): Promise<ProjectItem> => {
-      const client = getSupabaseClient();
+      const client = await loadSupabaseClient();
       if (!client) throw new Error("Supabase is not configured.");
 
+      const { dataUrlToFile, deletePortfolioAsset, uploadPortfolioAsset } =
+        await loadSupabaseStorage();
       const existing = store.getSlice("projects").find((proj) => proj.id === id);
       const previousStoragePath = existing?.snapshotStoragePath ?? null;
 
@@ -885,7 +909,7 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
 
   const deleteProject = useCallback(
     async (id: string) => {
-      const client = getSupabaseClient();
+      const client = await loadSupabaseClient();
       if (!client) throw new Error("Supabase is not configured.");
 
       const target = store.getSlice("projects").find((proj) => proj.id === id);
@@ -893,6 +917,7 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
       if (error) throw new Error(error.message);
 
       if (target?.snapshotStoragePath) {
+        const { deletePortfolioAsset } = await loadSupabaseStorage();
         void deletePortfolioAsset(target.snapshotStoragePath);
       }
 
@@ -908,7 +933,7 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
 
   const updateContact = useCallback(
     async (next: ContactInfo) => {
-      const client = getSupabaseClient();
+      const client = await loadSupabaseClient();
       if (!client) throw new Error("Supabase is not configured.");
 
       const { error } = await client.from("contact_settings").upsert(

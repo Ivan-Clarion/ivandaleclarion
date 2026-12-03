@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m } from "framer-motion";
 import { ChevronDown, ChevronLeft, ChevronRight, RotateCcw, X } from "lucide-react";
 import { parseYearMonth } from "@/lib/experienceUtils";
 import { MOTION_EASE } from "@/lib/motion";
@@ -136,7 +136,7 @@ export function MonthYearPickerCard({
   const yearRange = Array.from({ length: YEARS_PER_PAGE }, (_, i) => yearPageStart + i);
 
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, y: -8, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -6, scale: 0.98 }}
@@ -214,7 +214,7 @@ export function MonthYearPickerCard({
       {/* Month Grid OR Year Picker Grid */}
       <AnimatePresence mode="wait">
         {mode === "months" ? (
-          <motion.div
+          <m.div
             key={`months-${viewYear}`}
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
@@ -248,9 +248,9 @@ export function MonthYearPickerCard({
                 </button>
               );
             })}
-          </motion.div>
+          </m.div>
         ) : (
-          <motion.div
+          <m.div
             key={`years-${yearPageStart}`}
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
@@ -281,9 +281,9 @@ export function MonthYearPickerCard({
                 </button>
               );
             })}
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
-    </motion.div>
+    </m.div>
   );
 }

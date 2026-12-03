@@ -9,7 +9,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { MotionConfig } from "framer-motion";
+import { domAnimation, LazyMotion, MotionConfig } from "framer-motion";
 
 export type Theme = "light" | "dark";
 
@@ -94,9 +94,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <MotionConfig reducedMotion="user">
-      <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
-    </MotionConfig>
+    <LazyMotion features={domAnimation} strict>
+      <MotionConfig reducedMotion="user">
+        <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+      </MotionConfig>
+    </LazyMotion>
   );
 }
 

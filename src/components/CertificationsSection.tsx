@@ -1,7 +1,8 @@
 "use client";
 
 import { memo, useCallback, useRef, useState } from "react";
-import { AnimatePresence, motion, useInView } from "framer-motion";
+import dynamic from "next/dynamic";
+import { AnimatePresence, m, useInView } from "framer-motion";
 import {
   ArrowUpRight,
   BadgeCheck,
@@ -24,10 +25,17 @@ import {
   cardItemVariants,
   fastStaggerContainerVariants,
 } from "@/lib/motion";
-import { AddCertificationModal } from "./AddCertificationModal";
-import { CertificationModal } from "./CertificationModal";
 import { PortfolioIcon } from "./PortfolioIcon";
 import { CertificationsSkeleton } from "./Skeletons";
+
+const CertificationModal = dynamic(
+  () => import("./CertificationModal").then((mod) => mod.CertificationModal),
+  { ssr: false }
+);
+const AddCertificationModal = dynamic(
+  () => import("./AddCertificationModal").then((mod) => mod.AddCertificationModal),
+  { ssr: false }
+);
 
 const ITEMS_PER_PAGE = 10;
 
@@ -45,7 +53,7 @@ const CertificationCard = memo(function CertificationCard({
   onDelete,
 }: CertificationCardProps) {
   return (
-    <motion.div
+    <m.div
       variants={cardItemVariants}
       className="group relative flex flex-col justify-between p-5 rounded-[2rem] bg-surface-container-lowest/80 backdrop-blur-md border border-outline-variant/40 shadow-[0_8px_32px_rgba(0,0,0,0.04)] hover:shadow-[0_12px_40px_rgba(0,0,0,0.08)] hover:scale-[1.02] hover:border-primary/40 transition-all duration-300 min-h-[220px]"
     >
@@ -98,7 +106,7 @@ const CertificationCard = memo(function CertificationCard({
           <ArrowUpRight className="w-3.5 h-3.5" />
         </button>
       </div>
-    </motion.div>
+    </m.div>
   );
 });
 
@@ -147,7 +155,7 @@ export function CertificationsSection() {
     >
       <div className="max-w-7xl mx-auto flex flex-col gap-12 relative z-10">
         {/* Heading — Justify Between */}
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: 26 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={VIEWPORT_ONCE}
@@ -179,7 +187,7 @@ export function CertificationsSection() {
               </button>
             </div>
           )}
-        </motion.div>
+        </m.div>
 
         {loading.certifications ? (
           <CertificationsSkeleton />
@@ -188,7 +196,7 @@ export function CertificationsSection() {
             {/* Grid */}
             <div ref={gridRef} className="w-full">
               <AnimatePresence mode="wait">
-                <motion.div
+                <m.div
                   key={currentPage}
                   variants={fastStaggerContainerVariants}
                   initial="hidden"
@@ -205,7 +213,7 @@ export function CertificationsSection() {
                       onDelete={handleDelete}
                     />
                   ))}
-                </motion.div>
+                </m.div>
               </AnimatePresence>
 
               {certifications.length === 0 && (
@@ -216,7 +224,7 @@ export function CertificationsSection() {
             </div>
 
             {/* Pagination */}
-            <motion.div
+            <m.div
               initial={{ opacity: 0, y: 16 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={VIEWPORT_ONCE}
@@ -266,25 +274,29 @@ export function CertificationsSection() {
                   <ChevronRight className="w-[18px] h-[18px]" />
                 </button>
               </div>
-            </motion.div>
+            </m.div>
           </>
         )}
       </div>
 
-      <CertificationModal
-        certification={selectedCert}
-        onClose={() => setSelectedCert(null)}
-        onEdit={isAdmin ? handleEdit : undefined}
-      />
-      <AddCertificationModal
-        isOpen={isAddModalOpen}
-        initialCertification={editingCert}
-        onSaved={(updated) => setSelectedCert(updated)}
-        onClose={() => {
-          setIsAddModalOpen(false);
-          setEditingCert(null);
-        }}
-      />
+      {selectedCert !== null && (
+        <CertificationModal
+          certification={selectedCert}
+          onClose={() => setSelectedCert(null)}
+          onEdit={isAdmin ? handleEdit : undefined}
+        />
+      )}
+      {isAddModalOpen && (
+        <AddCertificationModal
+          isOpen={isAddModalOpen}
+          initialCertification={editingCert}
+          onSaved={(updated) => setSelectedCert(updated)}
+          onClose={() => {
+            setIsAddModalOpen(false);
+            setEditingCert(null);
+          }}
+        />
+      )}
     </section>
   );
 }

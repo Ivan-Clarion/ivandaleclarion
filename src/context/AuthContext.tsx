@@ -10,8 +10,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
-import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
+import type { AuthChangeEvent, Session, SupabaseClient } from "@supabase/supabase-js";
+import { hasStoredSupabaseSession, isSupabaseConfigured } from "@/lib/supabaseConfig";
 
 export type Role = "viewer" | "admin";
 
@@ -49,6 +49,12 @@ type AdminCheckResult =
   | { status: "not_admin" }
   | { status: "error" };
 
+async function loadSupabaseClient(): Promise<SupabaseClient | null> {
+  if (!isSupabaseConfigured) return null;
+  const { getSupabaseClient } = await import("@/lib/supabase");
+  return getSupabaseClient();
+}
+
 function readCachedAdminUid(): string | null {
   if (typeof window === "undefined") return null;
   try {
@@ -71,10 +77,10 @@ function writeCachedAdminUid(userId: string | null): void {
   }
 }
 
-async function checkAdminAllowlist(userId: string): Promise<AdminCheckResult> {
-  const client = getSupabaseClient();
-  if (!client) return { status: "error" };
-
+async function checkAdminAllowlist(
+  client: SupabaseClient,
+  userId: string
+): Promise<AdminCheckResult> {
   try {
     const { data, error } = await client
       .from("admin_users")
@@ -94,15 +100,17 @@ async function checkAdminAllowlist(userId: string): Promise<AdminCheckResult> {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(isSupabaseConfigured);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const explicitSignOutRef = useRef(false);
+  const authSubscribedRef = useRef(false);
+  const cleanupAuthListenersRef = useRef<(() => void) | null>(null);
 
   const openAuthModal = useCallback(() => setIsAuthModalOpen(true), []);
   const closeAuthModal = useCallback(() => setIsAuthModalOpen(false), []);
 
   const syncSession = useCallback(
-    async (session: Session | null, event?: AuthChangeEvent) => {
+    async (client: SupabaseClient, session: Session | null, event?: AuthChangeEvent) => {
       // Only clear authenticated user state on explicit sign-out or when no session exists on init
       if (!session?.user) {
         if (event === "SIGNED_OUT" || explicitSignOutRef.current || !event || event === "INITIAL_SESSION") {
@@ -130,7 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         );
       }
 
-      const check = await checkAdminAllowlist(sessionUser.id);
+      const check = await checkAdminAllowlist(client, sessionUser.id);
 
       if (check.status === "admin") {
         writeCachedAdminUid(sessionUser.id);
@@ -158,108 +166,128 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  const ensureAuthListeners = useCallback(
+    (client: SupabaseClient) => {
+      if (authSubscribedRef.current) return;
+      authSubscribedRef.current = true;
+      client.auth.startAutoRefresh();
+
+      const {
+        data: { subscription },
+      } = client.auth.onAuthStateChange((event, session) => {
+        void syncSession(client, session, event);
+      });
+
+      const handleVisibilityChange = () => {
+        if (document.visibilityState === "visible") {
+          client.auth.startAutoRefresh();
+        }
+      };
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+
+      cleanupAuthListenersRef.current = () => {
+        authSubscribedRef.current = false;
+        subscription.unsubscribe();
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+      };
+    },
+    [syncSession]
+  );
+
   useEffect(() => {
-    const client = getSupabaseClient();
-    if (!client) {
+    if (!isSupabaseConfigured || !hasStoredSupabaseSession()) {
       return;
     }
 
     let active = true;
-    client.auth.startAutoRefresh();
 
-    void client.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      void syncSession(data.session, "INITIAL_SESSION");
+    void loadSupabaseClient().then((client) => {
+      if (!active || !client) return;
+      ensureAuthListeners(client);
+
+      void client.auth.getSession().then(({ data }) => {
+        if (!active) return;
+        void syncSession(client, data.session, "INITIAL_SESSION");
+      });
     });
-
-    const {
-      data: { subscription },
-    } = client.auth.onAuthStateChange((event, session) => {
-      if (!active) return;
-      void syncSession(session, event);
-    });
-
-    // Keep token refresh healthy when returning to the tab without dropping session
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        client.auth.startAutoRefresh();
-      }
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
       active = false;
-      subscription.unsubscribe();
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      cleanupAuthListenersRef.current?.();
+      cleanupAuthListenersRef.current = null;
     };
-  }, [syncSession]);
+  }, [ensureAuthListeners, syncSession]);
 
-  const login = useCallback(async (email: string, password: string): Promise<LoginResult> => {
-    const client = getSupabaseClient();
-    if (!client) {
-      return {
-        ok: false,
-        error:
-          "Supabase is not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local and restart the dev server.",
-      };
-    }
+  const login = useCallback(
+    async (email: string, password: string): Promise<LoginResult> => {
+      const client = await loadSupabaseClient();
+      if (!client) {
+        return {
+          ok: false,
+          error:
+            "Supabase is not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local and restart the dev server.",
+        };
+      }
 
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !password) {
-      return { ok: false, error: "Please enter both email and password." };
-    }
+      const trimmedEmail = email.trim();
+      if (!trimmedEmail || !password) {
+        return { ok: false, error: "Please enter both email and password." };
+      }
 
-    explicitSignOutRef.current = false;
+      explicitSignOutRef.current = false;
+      ensureAuthListeners(client);
 
-    const { data, error } = await client.auth.signInWithPassword({
-      email: trimmedEmail,
-      password,
-    });
+      const { data, error } = await client.auth.signInWithPassword({
+        email: trimmedEmail,
+        password,
+      });
 
-    if (error || !data.session?.user) {
-      return { ok: false, error: error?.message ?? "Invalid email or password." };
-    }
+      if (error || !data.session?.user) {
+        return { ok: false, error: error?.message ?? "Invalid email or password." };
+      }
 
-    const signedInUser = data.session.user;
-    setAccessToken(data.session.access_token);
+      const signedInUser = data.session.user;
+      setAccessToken(data.session.access_token);
 
-    const check = await checkAdminAllowlist(signedInUser.id);
-    if (check.status === "not_admin") {
-      // Do NOT auto-sign out — keep session intact as viewer and inform user clearly
+      const check = await checkAdminAllowlist(client, signedInUser.id);
+      if (check.status === "not_admin") {
+        // Do NOT auto-sign out — keep session intact as viewer and inform user clearly
+        setUser({
+          id: signedInUser.id,
+          email: signedInUser.email ?? trimmedEmail,
+          role: "viewer",
+        });
+        return {
+          ok: false,
+          error:
+            "Signed in, but this account is not allowlisted in public.admin_users yet. Link it in Supabase SQL Editor and refresh.",
+        };
+      }
+
+      if (check.status === "error") {
+        return {
+          ok: false,
+          error:
+            "Signed in, but could not verify public.admin_users (check that supabase/schema.sql has been run).",
+        };
+      }
+
+      writeCachedAdminUid(signedInUser.id);
       setUser({
         id: signedInUser.id,
         email: signedInUser.email ?? trimmedEmail,
-        role: "viewer",
+        role: "admin",
       });
-      return {
-        ok: false,
-        error:
-          "Signed in, but this account is not allowlisted in public.admin_users yet. Link it in Supabase SQL Editor and refresh.",
-      };
-    }
-
-    if (check.status === "error") {
-      return {
-        ok: false,
-        error:
-          "Signed in, but could not verify public.admin_users (check that supabase/schema.sql has been run).",
-      };
-    }
-
-    writeCachedAdminUid(signedInUser.id);
-    setUser({
-      id: signedInUser.id,
-      email: signedInUser.email ?? trimmedEmail,
-      role: "admin",
-    });
-    setIsAuthModalOpen(false);
-    return { ok: true };
-  }, []);
+      setIsAuthModalOpen(false);
+      return { ok: true };
+    },
+    [ensureAuthListeners]
+  );
 
   const logout = useCallback(async () => {
     explicitSignOutRef.current = true;
     writeCachedAdminUid(null);
-    const client = getSupabaseClient();
+    const client = await loadSupabaseClient();
     if (client) {
       await client.auth.signOut();
     }

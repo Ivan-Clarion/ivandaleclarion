@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import dynamic from "next/dynamic";
 import {
   BadgeCheck,
   Briefcase,
@@ -16,7 +16,11 @@ import {
 import { PROFILE } from "@/data/portfolio";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
-import { AuthModal } from "./AuthModal";
+
+const AuthModal = dynamic(
+  () => import("./AuthModal").then((mod) => mod.AuthModal),
+  { ssr: false }
+);
 
 const NAV_ITEMS = [
   { id: "about-me", label: "About me", mobileLabel: "About", href: "#about-me", icon: User },
@@ -29,7 +33,7 @@ const NAV_ITEMS = [
 export function Navbar() {
   const [activeSection, setActiveSection] = useState<string>("about-me");
   const { isDark, toggleTheme } = useTheme();
-  const { isAdmin, openAuthModal, logout } = useAuth();
+  const { isAdmin, isAuthModalOpen, openAuthModal, logout } = useAuth();
 
   useEffect(() => {
     const sections = NAV_ITEMS.map((item) => document.getElementById(item.id)).filter(
@@ -71,12 +75,7 @@ export function Navbar() {
       <header className="fixed top-0 left-0 right-0 z-50 pointer-events-none pt-3 sm:pt-4">
         <div className="h-16 sm:h-20 w-full px-4 sm:px-6 max-w-7xl mx-auto flex items-center justify-between gap-3 sm:gap-6">
           {/* Brand Pill */}
-          <motion.div
-            initial={{ opacity: 0, y: -12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            className="pointer-events-auto min-w-0 flex items-center gap-3 sm:gap-4 bg-surface-container-lowest/80 backdrop-blur-md px-3.5 sm:px-6 py-2 rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.06)] border border-outline-variant/30 transition-transform duration-300 hover:scale-[1.01]"
-          >
+          <div className="pointer-events-auto min-w-0 flex items-center gap-3 sm:gap-4 bg-surface-container-lowest/80 backdrop-blur-md px-3.5 sm:px-6 py-2 rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.06)] border border-outline-variant/30 transition-transform duration-300 hover:scale-[1.01]">
             <a
               href="#about-me"
               onClick={() => setActiveSection("about-me")}
@@ -94,15 +93,10 @@ export function Navbar() {
                 </span>
               </div>
             </a>
-          </motion.div>
+          </div>
 
           {/* Mobile Actions Pill (Dark Mode + Auth/Signout beside header brand) */}
-          <motion.div
-            initial={{ opacity: 0, y: -12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
-            className="pointer-events-auto flex md:hidden shrink-0 items-center gap-1.5 bg-surface-container-lowest/80 backdrop-blur-md p-1.5 rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.06)] border border-outline-variant/30"
-          >
+          <div className="pointer-events-auto flex md:hidden shrink-0 items-center gap-1.5 bg-surface-container-lowest/80 backdrop-blur-md p-1.5 rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.06)] border border-outline-variant/30">
             <button
               type="button"
               onClick={toggleTheme}
@@ -121,15 +115,10 @@ export function Navbar() {
             >
               {isAdmin ? <LogOut className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
             </button>
-          </motion.div>
+          </div>
 
           {/* Desktop Navigation Pill */}
-          <motion.div
-            initial={{ opacity: 0, y: -12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
-            className="pointer-events-auto hidden md:flex items-center gap-2 bg-surface-container-lowest/80 backdrop-blur-md p-1 rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.06)] border border-outline-variant/30"
-          >
+          <div className="pointer-events-auto hidden md:flex items-center gap-2 bg-surface-container-lowest/80 backdrop-blur-md p-1 rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.06)] border border-outline-variant/30">
             <nav aria-label="Primary Navigation" className="flex items-center p-1 gap-1">
               {NAV_ITEMS.map((item) => {
                 const isActive = activeSection === item.id;
@@ -141,17 +130,10 @@ export function Navbar() {
                     onClick={() => setActiveSection(item.id)}
                     className={`relative px-4 py-2 rounded-full text-[14px] font-medium tracking-[0.01em] transition-colors duration-200 ${
                       isActive
-                        ? "text-on-primary"
+                        ? "bg-primary text-on-primary shadow-sm"
                         : "text-on-surface-variant hover:text-on-surface hover:bg-surface-variant/50"
                     }`}
                   >
-                    {isActive && (
-                      <motion.span
-                        layoutId="activeNavPill"
-                        transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                        className="absolute inset-0 rounded-full bg-primary shadow-sm -z-10"
-                      />
-                    )}
                     {item.label}
                   </a>
                 );
@@ -180,7 +162,7 @@ export function Navbar() {
                 {isAdmin ? <LogOut className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
               </button>
             </div>
-          </motion.div>
+          </div>
         </div>
       </header>
 
@@ -198,17 +180,10 @@ export function Navbar() {
               href={item.href}
               aria-current={isActive ? "page" : undefined}
               onClick={() => setActiveSection(item.id)}
-              className={`relative flex flex-col items-center justify-center flex-1 py-1.5 min-h-[44px] rounded-full transition-colors ${
-                isActive ? "text-white" : "text-white/60 hover:text-white"
+              className={`relative flex flex-col items-center justify-center flex-1 py-1.5 min-h-[44px] rounded-full transition-colors duration-200 ${
+                isActive ? "bg-white/15 text-white" : "text-white/60 hover:text-white"
               }`}
             >
-              {isActive && (
-                <motion.span
-                  layoutId="activeMobileNavPill"
-                  transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                  className="absolute inset-0 rounded-full bg-white/15 -z-10"
-                />
-              )}
               <Icon className="w-[18px] h-[18px] mb-1" />
               <span className="text-[10px] font-medium leading-none tracking-tight">
                 {item.mobileLabel}
@@ -218,8 +193,8 @@ export function Navbar() {
         })}
       </nav>
 
-      {/* Admin Authentication Modal */}
-      <AuthModal />
+      {/* Admin Authentication Modal — loaded only when opened */}
+      {isAuthModalOpen && <AuthModal />}
     </>
   );
 }

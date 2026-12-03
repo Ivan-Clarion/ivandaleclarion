@@ -17,6 +17,48 @@ type PreviewState =
   | { status: "embed"; embedUrl: string }
   | { status: "error" };
 
+type CachedPreview =
+  | {
+      cacheKey: string;
+      fileUrl: string;
+      kind: "pages";
+      pages: string[];
+      fileBlob: Blob;
+    }
+  | {
+      cacheKey: string;
+      fileUrl: string;
+      kind: "embed";
+      embedUrl: string;
+      fileBlob?: Blob;
+    };
+
+// Single-entry in-memory cache for the active CV preview so reopening is instant
+// while automatically revoking previous blob URLs whenever the CV file changes.
+let activePreviewCache: CachedPreview | null = null;
+
+function getViewportBucket(): "mobile" | "desktop" {
+  if (typeof window === "undefined") return "desktop";
+  return window.innerWidth < 640 ? "mobile" : "desktop";
+}
+
+function getCacheKey(fileUrl: string): string {
+  return `${fileUrl}::${getViewportBucket()}`;
+}
+
+function setPreviewCache(next: CachedPreview) {
+  if (
+    activePreviewCache &&
+    activePreviewCache.kind === "pages" &&
+    activePreviewCache.cacheKey !== next.cacheKey
+  ) {
+    activePreviewCache.pages.forEach((url) => {
+      if (url.startsWith("blob:")) URL.revokeObjectURL(url);
+    });
+  }
+  activePreviewCache = next;
+}
+
 function isLikelyPdf(
   name: string,
   url: string,
@@ -55,17 +97,37 @@ function canvasToBlobUrl(canvas: HTMLCanvasElement): Promise<string> {
   });
 }
 
+function triggerBlobDownload(blob: Blob, filename: string) {
+  const blobUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = blobUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+}
+
 function CvPreviewContent({ fileUrl, fileName }: { fileUrl: string; fileName: string }) {
-  const [preview, setPreview] = useState<PreviewState>({
-    status: "loading",
-    pages: [],
-    totalPages: 0,
+  const [cacheKey] = useState(() => getCacheKey(fileUrl));
+  const [preview, setPreview] = useState<PreviewState>(() => {
+    if (activePreviewCache && activePreviewCache.cacheKey === cacheKey) {
+      return activePreviewCache.kind === "pages"
+        ? { status: "ready", pages: activePreviewCache.pages }
+        : { status: "embed", embedUrl: activePreviewCache.embedUrl };
+    }
+    return { status: "loading", pages: [], totalPages: 0 };
   });
   const [isDownloading, setIsDownloading] = useState(false);
 
   useEffect(() => {
+    if (activePreviewCache && activePreviewCache.cacheKey === cacheKey) {
+      return;
+    }
+
     const abortController = new AbortController();
     const createdBlobUrls: string[] = [];
+    let committedToCache = false;
     let cancelled = false;
 
     const renderPreview = async () => {
@@ -82,12 +144,15 @@ function CvPreviewContent({ fileUrl, fileName }: { fileUrl: string; fileName: st
         const arrayBuffer = await response.arrayBuffer();
         if (cancelled) return;
 
+        const fileBlob = new Blob([arrayBuffer], {
+          type: contentType || "application/pdf",
+        });
+
         // Non-PDF files (e.g. DOC/DOCX) fall back to Google Docs embedded viewer
         if (!isLikelyPdf(fileName, fileUrl, contentType, arrayBuffer)) {
-          setPreview({
-            status: "embed",
-            embedUrl: `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(fileUrl)}`,
-          });
+          const embedUrl = `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(fileUrl)}`;
+          setPreviewCache({ cacheKey, fileUrl, kind: "embed", embedUrl, fileBlob });
+          setPreview({ status: "embed", embedUrl });
           return;
         }
 
@@ -99,6 +164,11 @@ function CvPreviewContent({ fileUrl, fileName }: { fileUrl: string; fileName: st
 
         try {
           const totalPages = pdf.numPages;
+          if (totalPages === 0) {
+            setPreview({ status: "error" });
+            return;
+          }
+
           const isMobile = window.innerWidth < 640;
           const dpr = Math.min(window.devicePixelRatio || 1, 2);
           const targetWidth = isMobile
@@ -149,22 +219,29 @@ function CvPreviewContent({ fileUrl, fileName }: { fileUrl: string; fileName: st
             }
             renderedPages.push(blobUrl);
 
-            setPreview(
-              pageNum === totalPages
-                ? { status: "ready", pages: [...renderedPages] }
-                : { status: "loading", pages: [...renderedPages], totalPages }
-            );
+            if (pageNum === totalPages) {
+              const finalPages = [...renderedPages];
+              setPreviewCache({
+                cacheKey,
+                fileUrl,
+                kind: "pages",
+                pages: finalPages,
+                fileBlob,
+              });
+              committedToCache = true;
+              setPreview({ status: "ready", pages: finalPages });
+            } else {
+              setPreview({ status: "loading", pages: [...renderedPages], totalPages });
+            }
           }
         } finally {
           await loadingTask.destroy();
         }
       } catch {
         if (cancelled) return;
-        // Fallback to embedded viewer if CORS fetch fails
-        setPreview({
-          status: "embed",
-          embedUrl: `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(fileUrl)}`,
-        });
+        // Fallback to embedded viewer if CORS fetch fails (not cached so retries work)
+        const embedUrl = `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(fileUrl)}`;
+        setPreview({ status: "embed", embedUrl });
       }
     };
 
@@ -173,14 +250,23 @@ function CvPreviewContent({ fileUrl, fileName }: { fileUrl: string; fileName: st
     return () => {
       cancelled = true;
       abortController.abort();
-      createdBlobUrls.forEach((url) => URL.revokeObjectURL(url));
+      if (!committedToCache) {
+        createdBlobUrls.forEach((url) => URL.revokeObjectURL(url));
+      }
     };
-  }, [fileUrl, fileName]);
+  }, [cacheKey, fileUrl, fileName]);
 
   const handleDownload = async () => {
     if (isDownloading) return;
 
     const filename = fileName || "Ivan-Dale-Clarion-CV.pdf";
+
+    // Reuse the cached file blob when available for an instant download
+    if (activePreviewCache?.fileUrl === fileUrl && activePreviewCache.fileBlob) {
+      triggerBlobDownload(activePreviewCache.fileBlob, filename);
+      return;
+    }
+
     setIsDownloading(true);
     try {
       const response = await fetch(fileUrl, { mode: "cors" });
@@ -188,14 +274,7 @@ function CvPreviewContent({ fileUrl, fileName }: { fileUrl: string; fileName: st
         throw new Error(`HTTP ${response.status}`);
       }
       const blob = await response.blob();
-      const blobUrl = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = blobUrl;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+      triggerBlobDownload(blob, filename);
     } catch {
       const separator = fileUrl.includes("?") ? "&" : "?";
       const downloadUrl = `${fileUrl}${separator}download=${encodeURIComponent(filename)}`;

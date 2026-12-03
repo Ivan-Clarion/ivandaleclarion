@@ -1,7 +1,8 @@
 "use client";
 
 import { memo, useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { motion, useInView } from "framer-motion";
+import dynamic from "next/dynamic";
+import { m, useInView } from "framer-motion";
 import { ArrowUpDown, ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
 import type { ExperienceItem } from "@/data/portfolio";
 import { useAuth } from "@/context/AuthContext";
@@ -18,8 +19,12 @@ import {
   type YearMonth,
 } from "@/lib/experienceUtils";
 import { MOTION_EASE, VIEWPORT_ONCE, VIEWPORT_SOME } from "@/lib/motion";
-import { AddExperienceModal } from "./AddExperienceModal";
 import { ExperienceSkeleton } from "./Skeletons";
+
+const AddExperienceModal = dynamic(
+  () => import("./AddExperienceModal").then((mod) => mod.AddExperienceModal),
+  { ssr: false }
+);
 
 let cachedClientNow: YearMonth | null = null;
 
@@ -68,7 +73,7 @@ const ExperienceTimelineRow = memo(function ExperienceTimelineRow({
   );
 
   const card = (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, x: isLeft ? -26 : 26, y: 18 }}
       animate={isVisible ? { opacity: 1, x: 0, y: 0 } : { opacity: 0, x: isLeft ? -26 : 26, y: 18 }}
       transition={{
@@ -118,7 +123,7 @@ const ExperienceTimelineRow = memo(function ExperienceTimelineRow({
 
         <p className="text-sm text-on-surface-variant leading-relaxed">{exp.description}</p>
       </div>
-    </motion.div>
+    </m.div>
   );
 
   return (
@@ -218,7 +223,7 @@ export function ExperienceSection() {
     >
       <div className="max-w-7xl mx-auto flex flex-col gap-12 relative z-10">
         {/* Section Heading — Justify Between */}
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: 26 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={VIEWPORT_ONCE}
@@ -257,7 +262,7 @@ export function ExperienceSection() {
               </button>
             )}
           </div>
-        </motion.div>
+        </m.div>
 
         {deleteError && (
           <div
@@ -274,18 +279,16 @@ export function ExperienceSection() {
             <ExperienceSkeleton />
           ) : (
             <div className="relative w-full max-w-5xl mx-auto py-4">
-              <motion.div
+              <div
                 ref={containerRef}
-                initial={false}
-                animate={{
+                style={{
                   maxHeight:
                     isExpanded || sortedExperiences.length <= 1 ? expandedMaxHeight : 380,
                 }}
-                transition={{ duration: 0.5, ease: MOTION_EASE }}
-                className="relative w-full overflow-hidden"
+                className="relative w-full overflow-hidden transition-[max-height] duration-500 ease-out"
               >
                 {/* Center Vertical Line */}
-                <motion.div
+                <m.div
                   initial={{ scaleY: 0, opacity: 0 }}
                   animate={
                     isTimelineInView ? { scaleY: 1, opacity: 1 } : { scaleY: 0, opacity: 0 }
@@ -295,7 +298,7 @@ export function ExperienceSection() {
                 />
 
                 {/* Curved Dashed SVG Path */}
-                <motion.svg
+                <m.svg
                   initial={{ opacity: 0 }}
                   animate={isTimelineInView ? { opacity: 1 } : { opacity: 0 }}
                   transition={{ duration: 0.9, delay: 0.15, ease: MOTION_EASE }}
@@ -311,7 +314,7 @@ export function ExperienceSection() {
                     strokeWidth="2.5"
                     className="opacity-35"
                   />
-                </motion.svg>
+                </m.svg>
 
                 {/* Experience Cards */}
                 <div className="flex flex-col gap-12 md:gap-16 relative z-10 py-4 px-1">
@@ -333,7 +336,7 @@ export function ExperienceSection() {
                     </div>
                   )}
                 </div>
-              </motion.div>
+              </div>
 
               {/* Collapse Gradient Overlay */}
               {sortedExperiences.length > 1 && (
@@ -369,10 +372,12 @@ export function ExperienceSection() {
         </div>
       </div>
 
-      <AddExperienceModal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-      />
+      {isAddModalOpen && (
+        <AddExperienceModal
+          isOpen={isAddModalOpen}
+          onClose={() => setIsAddModalOpen(false)}
+        />
+      )}
     </section>
   );
 }
