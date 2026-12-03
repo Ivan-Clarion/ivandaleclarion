@@ -79,10 +79,16 @@ const CertificationCard = memo(function CertificationCard({
             {cert.title}
           </h3>
           <p className="text-xs text-on-surface-variant font-medium mt-0.5">{cert.issuer}</p>
+          {cert.verified && (
+            <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-on-surface bg-surface-container-high/60 px-2 py-0.5 rounded-full">
+              <BadgeCheck className="w-3.5 h-3.5 shrink-0" />
+              Verified
+            </span>
+          )}
         </div>
       </div>
 
-      <div className="pt-3 border-t border-outline-variant/20 flex items-center justify-between gap-2">
+      <div className="pt-3 mt-3 border-t border-outline-variant/20">
         <button
           type="button"
           onClick={() => onSelect(cert)}
@@ -91,12 +97,6 @@ const CertificationCard = memo(function CertificationCard({
           View
           <ArrowUpRight className="w-3.5 h-3.5" />
         </button>
-        {cert.verified && (
-          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-on-surface bg-surface-container-high/60 px-2 py-0.5 rounded-full shrink-0">
-            <BadgeCheck className="w-3.5 h-3.5" />
-            Verified
-          </span>
-        )}
       </div>
     </motion.div>
   );
