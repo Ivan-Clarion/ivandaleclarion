@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import { AuthProvider } from "@/context/AuthContext";
 import { ThemeProvider } from "@/context/ThemeContext";
+import { PROFILE } from "@/data/portfolio";
+import { getSiteUrl } from "@/lib/siteUrl";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -16,10 +18,71 @@ const inter = Inter({
   weight: ["400", "500", "600"],
 });
 
+const siteUrl = getSiteUrl();
+const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
+const bingVerification = process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION?.trim();
+
+const siteTitle = `${PROFILE.name} — Full-Stack Software Engineer & Portfolio`;
+const siteDescription = `${PROFILE.name} is a Full-Stack Software Engineer. ${PROFILE.bio} Explore work experience, professional certifications, and featured web software projects.`;
+
 export const metadata: Metadata = {
-  title: "Ivan Dale Clarion — Portfolio",
-  description:
-    "Full-stack development focused on intuitive user experiences, scalable data architecture, and production-ready web software.",
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: siteTitle,
+    template: `%s | ${PROFILE.name}`,
+  },
+  description: siteDescription,
+  applicationName: `${PROFILE.name} Portfolio`,
+  authors: [{ name: PROFILE.name, url: siteUrl }],
+  creator: PROFILE.name,
+  publisher: PROFILE.name,
+  keywords: [
+    PROFILE.name,
+    "Ivan Clarion",
+    "Full-Stack Software Engineer",
+    "Software Developer Portfolio",
+    "Next.js Developer",
+    "TypeScript",
+    "React",
+    "Cloud Architecture",
+    "Web Software Engineering",
+  ],
+  alternates: {
+    canonical: "/",
+    types: {
+      "text/plain": "/llms.txt",
+    },
+  },
+  openGraph: {
+    type: "profile",
+    firstName: "Ivan Dale",
+    lastName: "Clarion",
+    url: siteUrl,
+    siteName: PROFILE.name,
+    title: siteTitle,
+    description: siteDescription,
+    locale: "en_US",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: siteTitle,
+    description: siteDescription,
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
+  verification: {
+    ...(googleVerification ? { google: googleVerification } : {}),
+    ...(bingVerification ? { other: { "msvalidate.01": bingVerification } } : {}),
+  },
 };
 
 const themeInitScript = `

@@ -8,6 +8,7 @@ import { ExperienceSection } from "@/components/ExperienceSection";
 import { CertificationsSection } from "@/components/CertificationsSection";
 import { ProjectsSection } from "@/components/ProjectsSection";
 import { ContactSection } from "@/components/ContactSection";
+import { PortfolioJsonLd } from "@/components/PortfolioJsonLd";
 import { PortfolioPageSkeleton } from "@/components/Skeletons";
 
 async function PortfolioDataShell() {
@@ -16,15 +17,18 @@ async function PortfolioDataShell() {
   const initialData = await getCachedInitialPortfolio();
 
   return (
-    <PortfolioProvider initialData={initialData}>
-      <div className="flex flex-col w-full">
-        <HeroSection />
-        <ExperienceSection />
-        <CertificationsSection />
-        <ProjectsSection />
-        <ContactSection />
-      </div>
-    </PortfolioProvider>
+    <>
+      <PortfolioJsonLd data={initialData.state} />
+      <PortfolioProvider initialData={initialData}>
+        <div className="flex flex-col w-full">
+          <HeroSection />
+          <ExperienceSection />
+          <CertificationsSection />
+          <ProjectsSection />
+          <ContactSection />
+        </div>
+      </PortfolioProvider>
+    </>
   );
 }
 
