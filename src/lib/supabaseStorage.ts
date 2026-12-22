@@ -2,7 +2,7 @@ import { getSupabaseClient } from "./supabase";
 
 export const PORTFOLIO_BUCKET = "portfolio-assets";
 
-export type AssetFolder = "cv" | "certificates" | "projects";
+export type AssetFolder = "cv" | "certificates" | "projects" | "business-card";
 
 function sanitizeFilename(name: string): string {
   return name.replace(/[^a-zA-Z0-9._-]/g, "-").replace(/-+/g, "-");

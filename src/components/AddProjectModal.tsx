@@ -110,7 +110,7 @@ function AddProjectForm({
   onSaved?: (saved: ProjectItem) => void;
 }) {
   const isEditing = initialProject !== null;
-  const { accessToken } = useAuth();
+  const { accessToken, getFreshAccessToken } = useAuth();
   const { addProject, updateProject } = usePortfolioActions();
   const [currentYm] = useState(() => getCurrentYearMonth());
   const [title, setTitle] = useState(initialProject?.title ?? "");
@@ -166,8 +166,9 @@ function AddProjectForm({
 
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (accessToken) {
-        headers.Authorization = `Bearer ${accessToken}`;
+      const freshToken = (await getFreshAccessToken()) ?? accessToken;
+      if (freshToken) {
+        headers.Authorization = `Bearer ${freshToken}`;
       }
 
       const response = await fetch("/api/snapshot", {
@@ -205,7 +206,7 @@ function AddProjectForm({
         setIsCapturing(false);
       }
     }
-  }, [accessToken]);
+  }, [accessToken, getFreshAccessToken]);
 
   // Auto-crawl when user pastes or finishes typing a valid public Visit URL
   useEffect(() => {

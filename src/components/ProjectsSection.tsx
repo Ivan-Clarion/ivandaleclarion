@@ -149,19 +149,11 @@ export function ProjectsSection() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={VIEWPORT_ONCE}
           transition={{ duration: 0.55, ease: MOTION_EASE }}
-          className="flex flex-col md:flex-row md:items-end justify-between gap-6"
+          className="flex flex-col md:flex-row md:items-center justify-between gap-6"
         >
-          <div className="flex flex-col items-center md:items-start text-center md:text-left gap-4">
-            <div className="flex flex-col gap-2">
-              <h2 className="font-headline text-3xl sm:text-4xl lg:text-5xl font-bold text-on-surface tracking-tight leading-tight">
-                Featured Projects
-              </h2>
-              <p className="text-on-surface-variant max-w-2xl text-base sm:text-lg leading-relaxed">
-                Production-ready software, distributed systems, and modern web applications built
-                for scale and performance.
-              </p>
-            </div>
-          </div>
+          <h2 className="font-headline text-3xl sm:text-4xl lg:text-5xl font-bold text-on-surface tracking-tight leading-tight text-center md:text-left">
+            Featured Projects
+          </h2>
 
           {isAdmin && (
             <div className="flex justify-center md:justify-end shrink-0">

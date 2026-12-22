@@ -1,18 +1,23 @@
 import { cacheLife, cacheTag } from "next/cache";
 import {
   CERTIFICATIONS,
+  EDUCATION_HISTORY,
   EXPERIENCES,
+  INITIAL_BUSINESS_CARD,
   INITIAL_CONTACT,
   INITIAL_CV,
   PROFILE,
   PROJECTS,
+  type BusinessCardInfo,
   type CertificationItem,
   type ContactInfo,
   type CvFileInfo,
+  type EducationItem,
   type ExperienceItem,
   type IconKey,
   type ProjectItem,
 } from "@/data/portfolio";
+import { normalizeEducationStatus } from "@/lib/educationUtils";
 import {
   formatLongMonthBulletYear,
   formatShortMonthYear,
@@ -52,6 +57,24 @@ function formatUpdatedDateIso(iso?: string | null): string | undefined {
   const year = Number(match[1]);
   if (monthIdx < 0 || monthIdx > 11) return undefined;
   return `${months[monthIdx]} ${day}, ${year}`;
+}
+
+export async function getCachedProfileName(): Promise<string> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(PORTFOLIO_CACHE_TAGS.profile);
+
+  const client = createScopedSupabaseClient();
+  if (!client) return PROFILE.name;
+
+  const { data, error } = await client
+    .from("portfolio_profile")
+    .select("full_name")
+    .eq("id", 1)
+    .maybeSingle();
+
+  if (error || !data?.full_name) return PROFILE.name;
+  return String(data.full_name).trim() || PROFILE.name;
 }
 
 export async function getCachedProfile(): Promise<CvFileInfo> {
@@ -103,6 +126,39 @@ export async function getCachedTechStack(): Promise<string[]> {
   }
   if (!Array.isArray(data)) return PROFILE.coreStack;
   return data.map((row) => String(row.name));
+}
+
+export async function getCachedEducation(): Promise<EducationItem[]> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(PORTFOLIO_CACHE_TAGS.education);
+
+  const client = createScopedSupabaseClient();
+  if (!client) return EDUCATION_HISTORY;
+
+  const { data, error } = await client
+    .from("education_history")
+    .select("id, school_name, strand_course, status, start_year, end_year")
+    .order("start_year", { ascending: false })
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    console.error("[portfolioServer] education_history query failed:", error.message);
+    return EDUCATION_HISTORY;
+  }
+  if (!Array.isArray(data)) return EDUCATION_HISTORY;
+
+  return data.map((row) => {
+    const status = normalizeEducationStatus(row.status);
+    return {
+      id: String(row.id),
+      schoolName: String(row.school_name),
+      strandCourse: String(row.strand_course),
+      status,
+      startYear: Number(row.start_year),
+      endYear: status === "In-progress" || row.end_year == null ? null : Number(row.end_year),
+    };
+  });
 }
 
 export async function getCachedExperiences(): Promise<ExperienceItem[]> {
@@ -260,6 +316,35 @@ export async function getCachedContact(): Promise<ContactInfo> {
   };
 }
 
+export async function getCachedBusinessCard(): Promise<BusinessCardInfo> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(PORTFOLIO_CACHE_TAGS.businessCard);
+
+  const client = createScopedSupabaseClient();
+  if (!client) return INITIAL_BUSINESS_CARD;
+
+  const { data, error } = await client
+    .from("business_card")
+    .select("avatar_url, avatar_storage_path, job_title, company_name, qr_url")
+    .eq("id", 1)
+    .maybeSingle();
+
+  if (error) {
+    console.error("[portfolioServer] business_card query failed:", error.message);
+    return INITIAL_BUSINESS_CARD;
+  }
+  if (!data) return INITIAL_BUSINESS_CARD;
+
+  return {
+    avatarUrl: data.avatar_url ? String(data.avatar_url) : null,
+    avatarStoragePath: data.avatar_storage_path ? String(data.avatar_storage_path) : null,
+    jobTitle: String(data.job_title ?? INITIAL_BUSINESS_CARD.jobTitle),
+    companyName: String(data.company_name ?? ""),
+    qrUrl: data.qr_url ? String(data.qr_url) : null,
+  };
+}
+
 export async function getCachedInitialPortfolio(): Promise<InitialPortfolioPayload> {
   "use cache";
   cacheLife("hours");
@@ -271,24 +356,39 @@ export async function getCachedInitialPortfolio(): Promise<InitialPortfolioPaylo
     };
   }
 
-  const [cvFile, coreStack, experiences, certifications, projects, contact] =
-    await Promise.all([
-      getCachedProfile(),
-      getCachedTechStack(),
-      getCachedExperiences(),
-      getCachedCertifications(),
-      getCachedProjects(),
-      getCachedContact(),
-    ]);
+  const [
+    profileName,
+    cvFile,
+    coreStack,
+    education,
+    experiences,
+    certifications,
+    projects,
+    contact,
+    businessCard,
+  ] = await Promise.all([
+    getCachedProfileName(),
+    getCachedProfile(),
+    getCachedTechStack(),
+    getCachedEducation(),
+    getCachedExperiences(),
+    getCachedCertifications(),
+    getCachedProjects(),
+    getCachedContact(),
+    getCachedBusinessCard(),
+  ]);
 
   return {
     state: {
+      profileName,
       cvFile,
       coreStack,
+      education,
       experiences,
       certifications,
       projects,
       contact,
+      businessCard,
     },
     source: "supabase",
   };

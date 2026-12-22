@@ -160,17 +160,11 @@ export function CertificationsSection() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={VIEWPORT_ONCE}
           transition={{ duration: 0.55, ease: MOTION_EASE }}
-          className="flex flex-col md:flex-row md:items-end justify-between gap-6"
+          className="flex flex-col md:flex-row md:items-center justify-between gap-6"
         >
-          <div className="flex flex-col gap-2 text-center md:text-left">
-            <h2 className="font-headline text-3xl sm:text-4xl lg:text-5xl font-bold text-on-surface tracking-tight leading-tight">
-              Professional Certifications
-            </h2>
-            <p className="text-on-surface-variant max-w-2xl text-base sm:text-lg leading-relaxed">
-              Industry-recognized credentials validating expertise in cloud architectures,
-              full-stack systems, and modern software development.
-            </p>
-          </div>
+          <h2 className="font-headline text-3xl sm:text-4xl lg:text-5xl font-bold text-on-surface tracking-tight leading-tight text-center md:text-left">
+            Professional Certifications
+          </h2>
 
           {isAdmin && (
             <div className="flex justify-center md:justify-end shrink-0">

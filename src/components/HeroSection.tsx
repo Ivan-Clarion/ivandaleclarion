@@ -1,20 +1,32 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { m } from "framer-motion";
-import { ArrowRight, Check, FileText, Pencil, Plus, Trash2, X } from "lucide-react";
+import {
+  ArrowRight,
+  Calendar,
+  Check,
+  FileText,
+  GraduationCap,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
 import portraitImage from "../../public/images/ivan-portrait.png";
-import { PROFILE } from "@/data/portfolio";
+import { PROFILE, type EducationItem } from "@/data/portfolio";
 import { useAuth } from "@/context/AuthContext";
 import {
   useCoreStack,
   useCvFile,
+  useEducation,
   usePortfolioActions,
   usePortfolioLoading,
 } from "@/context/PortfolioContext";
-import { TechStackSkeleton } from "./Skeletons";
+import { formatSchoolYearRange, sortEducationHistory } from "@/lib/educationUtils";
+import { EducationSkeleton, TechStackSkeleton } from "./Skeletons";
 
 const CvPreviewModal = dynamic(
   () => import("./CvPreviewModal").then((mod) => mod.CvPreviewModal),
@@ -28,11 +40,20 @@ const AddTechStackModal = dynamic(
   () => import("./AddTechStackModal").then((mod) => mod.AddTechStackModal),
   { ssr: false }
 );
+const EducationModal = dynamic(
+  () => import("./EducationModal").then((mod) => mod.EducationModal),
+  { ssr: false }
+);
+const AddEducationModal = dynamic(
+  () => import("./AddEducationModal").then((mod) => mod.AddEducationModal),
+  { ssr: false }
+);
 
 export function HeroSection() {
   const { isAdmin } = useAuth();
   const cvFile = useCvFile();
   const coreStack = useCoreStack();
+  const education = useEducation();
   const loading = usePortfolioLoading();
   const { removeTechStackItem } = usePortfolioActions();
 
@@ -40,9 +61,17 @@ export function HeroSection() {
   const [isCvPreviewOpen, setIsCvPreviewOpen] = useState(false);
   const [isAddStackOpen, setIsAddStackOpen] = useState(false);
   const [isSelectDeleteMode, setIsSelectDeleteMode] = useState(false);
+  const [isEducationModalOpen, setIsEducationModalOpen] = useState(false);
+  const [isAddEducationOpen, setIsAddEducationOpen] = useState(false);
+  const [editingEducation, setEditingEducation] = useState<EducationItem | null>(null);
   const [cvNotice, setCvNotice] = useState<string | null>(null);
   const [animateAccents, setAnimateAccents] = useState(false);
   const cvNoticeTimerRef = useRef<number | null>(null);
+
+  const latestEducation = useMemo(
+    () => sortEducationHistory(education)[0] ?? null,
+    [education]
+  );
 
   useEffect(() => {
     const mediaQuery = window.matchMedia(
@@ -226,6 +255,92 @@ export function HeroSection() {
                 )}
               </div>
             </div>
+
+            {/* Educational Background (Latest Entry + View / Add Controls) */}
+            <div className="flex flex-col gap-3 w-full border-t border-outline-variant/30 pt-6 mt-6">
+              <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-on-surface-variant">
+                Educational Background
+              </span>
+
+              {loading.education ? (
+                <EducationSkeleton />
+              ) : latestEducation ? (
+                <div className="flex flex-col gap-2.5 p-4 rounded-2xl bg-surface-container-lowest/95 md:bg-surface-container-lowest/75 md:backdrop-blur-sm border border-outline-variant/35 shadow-xs">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-full bg-surface-container-high text-on-surface border border-outline-variant/35 flex items-center justify-center shrink-0 mt-0.5">
+                        <GraduationCap className="w-4 h-4" />
+                      </div>
+                      <div className="flex flex-col gap-0.5 min-w-0">
+                        <h3 className="text-sm sm:text-[15px] font-bold text-on-surface tracking-tight leading-snug">
+                          {latestEducation.schoolName}
+                        </h3>
+                        <p className="text-xs sm:text-sm font-medium text-on-surface-variant leading-snug">
+                          {latestEducation.strandCourse}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
+                        latestEducation.status === "In-progress"
+                          ? "bg-primary text-on-primary shadow-xs"
+                          : "bg-surface-container-high text-on-surface border border-outline-variant/35"
+                      }`}
+                    >
+                      {latestEducation.status === "In-progress" && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-on-primary" />
+                      )}
+                      {latestEducation.status}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-on-surface-variant pl-12">
+                    <Calendar className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {formatSchoolYearRange(
+                        latestEducation.startYear,
+                        latestEducation.endYear,
+                        latestEducation.status
+                      )}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <span className="text-xs text-on-surface-variant">
+                  No educational background added yet.
+                </span>
+              )}
+
+              {/* Action Row: View Education Background | Add Education */}
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setIsEducationModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-surface-container-lowest/95 md:bg-surface-container-lowest/80 md:backdrop-blur-md border border-outline-variant/40 text-xs font-medium text-on-surface hover:bg-surface-variant/50 transition-all shadow-xs cursor-pointer"
+                >
+                  <GraduationCap className="w-3.5 h-3.5" />
+                  View Education Background
+                </button>
+
+                {isAdmin && (
+                  <>
+                    <span className="h-4 w-px bg-outline-variant/40" aria-hidden="true" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingEducation(null);
+                        setIsAddEducationOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 px-4 py-2 rounded-full bg-primary text-on-primary text-xs font-medium shadow-xs hover:scale-[1.02] transition-all cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add Education
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
           </div>
 
           {/* Right Column — Portrait Card (immediately visible for optimal LCP) */}
@@ -312,6 +427,40 @@ export function HeroSection() {
       )}
       {isAddStackOpen && (
         <AddTechStackModal isOpen={isAddStackOpen} onClose={() => setIsAddStackOpen(false)} />
+      )}
+      {isEducationModalOpen && (
+        <EducationModal
+          isOpen={isEducationModalOpen}
+          onClose={() => setIsEducationModalOpen(false)}
+          onAdd={
+            isAdmin
+              ? () => {
+                  setIsEducationModalOpen(false);
+                  setEditingEducation(null);
+                  setIsAddEducationOpen(true);
+                }
+              : undefined
+          }
+          onEdit={
+            isAdmin
+              ? (item) => {
+                  setIsEducationModalOpen(false);
+                  setEditingEducation(item);
+                  setIsAddEducationOpen(true);
+                }
+              : undefined
+          }
+        />
+      )}
+      {isAddEducationOpen && (
+        <AddEducationModal
+          isOpen={isAddEducationOpen}
+          initialEducation={editingEducation}
+          onClose={() => {
+            setIsAddEducationOpen(false);
+            setEditingEducation(null);
+          }}
+        />
       )}
     </section>
   );

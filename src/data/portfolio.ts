@@ -8,6 +8,17 @@ export interface ExperienceItem {
   description: string;
 }
 
+export type EducationStatus = "Graduated" | "Undergraduate" | "In-progress";
+
+export interface EducationItem {
+  id: string;
+  schoolName: string;
+  strandCourse: string;
+  status: EducationStatus;
+  startYear: number;
+  endYear: number | null; // null when status === "In-progress"
+}
+
 export type IconKey =
   | "cloud"
   | "compass"
@@ -114,6 +125,14 @@ export interface CvFileInfo {
   updatedAt?: string;
 }
 
+export interface BusinessCardInfo {
+  avatarUrl: string | null;
+  avatarStoragePath?: string | null;
+  jobTitle: string;
+  companyName: string;
+  qrUrl: string | null;
+}
+
 export const PROFILE = {
   name: "Ivan Dale Clarion",
   subtitle: "Portfolio",
@@ -148,6 +167,16 @@ export const INITIAL_CV: CvFileInfo = {
   name: "Ivan-Dale-Clarion-CV.pdf",
   url: null,
 };
+
+export const INITIAL_BUSINESS_CARD: BusinessCardInfo = {
+  avatarUrl: null,
+  avatarStoragePath: null,
+  jobTitle: "Full-Stack Software Engineer",
+  companyName: "",
+  qrUrl: null,
+};
+
+export const EDUCATION_HISTORY: EducationItem[] = [];
 
 export const EXPERIENCES: ExperienceItem[] = [
   {

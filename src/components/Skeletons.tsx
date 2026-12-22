@@ -25,6 +25,26 @@ export function TechStackSkeleton() {
   );
 }
 
+export function EducationSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading educational background"
+      className="flex flex-col gap-3 p-4 rounded-2xl bg-surface-container-lowest/80 border border-outline-variant/35"
+    >
+      <div className="flex items-start gap-3">
+        <Shimmer className="w-9 h-9 rounded-full shrink-0" />
+        <div className="flex flex-col gap-2 flex-1">
+          <Shimmer className="w-48 h-4 rounded-lg" />
+          <Shimmer className="w-36 h-3.5 rounded-full" />
+        </div>
+        <Shimmer className="w-20 h-6 rounded-full shrink-0" />
+      </div>
+      <span className="sr-only">Loading educational background...</span>
+    </div>
+  );
+}
+
 export function ExperienceSkeleton() {
   return (
     <div
@@ -217,6 +237,12 @@ export function PortfolioPageSkeleton() {
                   Core Technologies &amp; Stack
                 </span>
                 <TechStackSkeleton />
+              </div>
+              <div className="flex flex-col gap-3 w-full border-t border-outline-variant/30 pt-6 mt-6">
+                <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-on-surface-variant">
+                  Educational Background
+                </span>
+                <EducationSkeleton />
               </div>
             </div>
             <div className="flex-1 flex justify-center items-center w-full max-w-lg lg:max-w-none py-8">

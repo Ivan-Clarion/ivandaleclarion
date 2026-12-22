@@ -1,13 +1,17 @@
 import {
   CERTIFICATIONS,
+  EDUCATION_HISTORY,
   EXPERIENCES,
+  INITIAL_BUSINESS_CARD,
   INITIAL_CONTACT,
   INITIAL_CV,
   PROFILE,
   PROJECTS,
+  type BusinessCardInfo,
   type CertificationItem,
   type ContactInfo,
   type CvFileInfo,
+  type EducationItem,
   type ExperienceItem,
   type IconKey,
   type ProjectItem,
@@ -16,10 +20,12 @@ import {
 export const PORTFOLIO_CACHE_TAGS = {
   profile: "portfolio-profile",
   stack: "portfolio-stack",
+  education: "portfolio-education",
   experiences: "portfolio-experiences",
   certifications: "portfolio-certifications",
   projects: "portfolio-projects",
   contact: "portfolio-contact",
+  businessCard: "portfolio-business-card",
 } as const;
 
 export type PortfolioCacheTag =
@@ -30,12 +36,15 @@ export const VALID_PORTFOLIO_CACHE_TAGS = new Set<string>(
 );
 
 export interface PortfolioState {
+  profileName: string;
   cvFile: CvFileInfo;
   coreStack: string[];
+  education: EducationItem[];
   experiences: ExperienceItem[];
   certifications: CertificationItem[];
   projects: ProjectItem[];
   contact: ContactInfo;
+  businessCard: BusinessCardInfo;
 }
 
 export interface InitialPortfolioPayload {
@@ -66,11 +75,23 @@ export interface AddProjectInput {
   snapshotSource?: "auto_capture" | "upload" | null;
 }
 
+export type AddEducationInput = Omit<EducationItem, "id">;
+
+export interface UpdateBusinessCardInput {
+  avatarImage?: string | null;
+  jobTitle: string;
+  companyName: string;
+  qrUrl: string;
+}
+
 export const DEFAULT_PORTFOLIO_STATE: PortfolioState = {
+  profileName: PROFILE.name,
   cvFile: INITIAL_CV,
   coreStack: PROFILE.coreStack,
+  education: EDUCATION_HISTORY,
   experiences: EXPERIENCES,
   certifications: CERTIFICATIONS,
   projects: PROJECTS,
   contact: INITIAL_CONTACT,
+  businessCard: INITIAL_BUSINESS_CARD,
 };

@@ -12,16 +12,21 @@ import {
   type ReactNode,
 } from "react";
 import {
+  INITIAL_BUSINESS_CARD,
   INITIAL_CONTACT,
   INITIAL_CV,
+  PROFILE,
+  type BusinessCardInfo,
   type CertificationItem,
   type ContactInfo,
   type CvFileInfo,
+  type EducationItem,
   type ExperienceItem,
   type IconKey,
   type ProjectItem,
 } from "@/data/portfolio";
 import { useAuth } from "@/context/AuthContext";
+import { normalizeEducationStatus } from "@/lib/educationUtils";
 import {
   formatLongMonthBulletYear,
   formatShortMonthYear,
@@ -38,10 +43,12 @@ import {
 import {
   PORTFOLIO_CACHE_TAGS,
   type AddCertificationInput,
+  type AddEducationInput,
   type AddProjectInput,
   type InitialPortfolioPayload,
   type PortfolioCacheTag,
   type PortfolioState,
+  type UpdateBusinessCardInput,
 } from "@/lib/portfolioTypes";
 import { isSupabaseConfigured } from "@/lib/supabaseConfig";
 
@@ -55,7 +62,12 @@ async function loadSupabaseStorage() {
   return import("@/lib/supabaseStorage");
 }
 
-export type { AddCertificationInput, AddProjectInput };
+export type {
+  AddCertificationInput,
+  AddEducationInput,
+  AddProjectInput,
+  UpdateBusinessCardInput,
+};
 
 export interface PortfolioActions {
   isSupabaseReady: boolean;
@@ -63,6 +75,9 @@ export interface PortfolioActions {
   replaceCvFile: (file: File) => Promise<void>;
   addTechStackItems: (items: string[]) => Promise<void>;
   removeTechStackItem: (tech: string) => Promise<void>;
+  addEducation: (item: AddEducationInput) => Promise<EducationItem>;
+  updateEducation: (id: string, item: AddEducationInput) => Promise<EducationItem>;
+  deleteEducation: (id: string) => Promise<void>;
   addExperience: (item: Omit<ExperienceItem, "id">) => Promise<void>;
   deleteExperience: (id: string) => Promise<void>;
   addCertification: (item: AddCertificationInput) => Promise<void>;
@@ -72,6 +87,7 @@ export interface PortfolioActions {
   updateProject: (id: string, item: AddProjectInput) => Promise<ProjectItem>;
   deleteProject: (id: string) => Promise<void>;
   updateContact: (next: ContactInfo) => Promise<void>;
+  updateBusinessCard: (input: UpdateBusinessCardInput) => Promise<BusinessCardInfo>;
 }
 
 interface PortfolioStoreContextValue {
@@ -122,13 +138,19 @@ async function fetchLiveSupabaseSnapshot(): Promise<Partial<PortfolioState> | nu
     return fetchServerPortfolioFallback();
   }
 
-  const [profileRes, stackRes, expRes, certRes, projRes, contactRes] = await Promise.all([
+  const [profileRes, stackRes, eduRes, expRes, certRes, projRes, contactRes, cardRes] =
+    await Promise.all([
     client.from("portfolio_profile").select("*").eq("id", 1).maybeSingle(),
     client
       .from("tech_stack")
       .select("id, name, sort_order")
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true }),
+    client
+      .from("education_history")
+      .select("id, school_name, strand_course, status, start_year, end_year")
+      .order("start_year", { ascending: false })
+      .order("created_at", { ascending: false }),
     client
       .from("work_experiences")
       .select("id, role, company, start_month, end_month, is_current, details")
@@ -149,11 +171,19 @@ async function fetchLiveSupabaseSnapshot(): Promise<Partial<PortfolioState> | nu
       .order("issued_month", { ascending: false })
       .order("created_at", { ascending: false }),
     client.from("contact_settings").select("*").eq("id", 1).maybeSingle(),
+    client
+      .from("business_card")
+      .select("avatar_url, avatar_storage_path, job_title, company_name, qr_url")
+      .eq("id", 1)
+      .maybeSingle(),
   ]);
 
   const partial: Partial<PortfolioState> = {};
 
   if (!profileRes.error && profileRes.data) {
+    if (profileRes.data.full_name) {
+      partial.profileName = String(profileRes.data.full_name).trim() || PROFILE.name;
+    }
     partial.cvFile = {
       name: profileRes.data.cv_filename || INITIAL_CV.name,
       url: profileRes.data.cv_url ?? null,
@@ -165,6 +195,20 @@ async function fetchLiveSupabaseSnapshot(): Promise<Partial<PortfolioState> | nu
 
   if (!stackRes.error && Array.isArray(stackRes.data)) {
     partial.coreStack = stackRes.data.map((row) => String(row.name));
+  }
+
+  if (!eduRes.error && Array.isArray(eduRes.data)) {
+    partial.education = eduRes.data.map((row) => {
+      const status = normalizeEducationStatus(row.status);
+      return {
+        id: String(row.id),
+        schoolName: String(row.school_name),
+        strandCourse: String(row.strand_course),
+        status,
+        startYear: Number(row.start_year),
+        endYear: status === "In-progress" || row.end_year == null ? null : Number(row.end_year),
+      };
+    });
   }
 
   if (!expRes.error && Array.isArray(expRes.data)) {
@@ -240,6 +284,18 @@ async function fetchLiveSupabaseSnapshot(): Promise<Partial<PortfolioState> | nu
     };
   }
 
+  if (!cardRes.error && cardRes.data) {
+    partial.businessCard = {
+      avatarUrl: cardRes.data.avatar_url ? String(cardRes.data.avatar_url) : null,
+      avatarStoragePath: cardRes.data.avatar_storage_path
+        ? String(cardRes.data.avatar_storage_path)
+        : null,
+      jobTitle: String(cardRes.data.job_title ?? INITIAL_BUSINESS_CARD.jobTitle),
+      companyName: String(cardRes.data.company_name ?? ""),
+      qrUrl: cardRes.data.qr_url ? String(cardRes.data.qr_url) : null,
+    };
+  }
+
   return partial;
 }
 
@@ -249,11 +305,15 @@ interface PortfolioProviderProps {
 }
 
 export function PortfolioProvider({ initialData, children }: PortfolioProviderProps) {
-  const { accessToken, isAdmin } = useAuth();
+  const { accessToken, isAdmin, getFreshAccessToken } = useAuth();
   const accessTokenRef = useRef<string | null>(accessToken);
+  const getFreshAccessTokenRef = useRef(getFreshAccessToken);
   useEffect(() => {
     accessTokenRef.current = accessToken;
   }, [accessToken]);
+  useEffect(() => {
+    getFreshAccessTokenRef.current = getFreshAccessToken;
+  }, [getFreshAccessToken]);
 
   const initialSource = initialData?.source ?? "seed";
   const needsColdClientFetch = isSupabaseConfigured && initialSource !== "supabase";
@@ -265,17 +325,21 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
 
   const revalidateServerTag = useCallback((tag: PortfolioCacheTag) => {
     if (!isSupabaseConfigured) return;
-    const token = accessTokenRef.current;
-    if (!token) return;
 
-    void fetch("/api/revalidate", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ tags: [tag] }),
-    }).catch(() => {
+    void (async () => {
+      const token =
+        (await getFreshAccessTokenRef.current()) ?? accessTokenRef.current;
+      if (!token) return;
+
+      await fetch("/api/revalidate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ tags: [tag] }),
+      });
+    })().catch(() => {
       // Non-blocking background server cache revalidation
     });
   }, []);
@@ -487,6 +551,109 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
         { source: "supabase" }
       );
       revalidateServerTag(PORTFOLIO_CACHE_TAGS.stack);
+    },
+    [store, revalidateServerTag]
+  );
+
+  const addEducation = useCallback(
+    async (item: AddEducationInput): Promise<EducationItem> => {
+      const client = await loadSupabaseClient();
+      if (!client) throw new Error("Supabase is not configured.");
+
+      const normalizedEndYear = item.status === "In-progress" ? null : item.endYear;
+      const { data, error } = await client
+        .from("education_history")
+        .insert({
+          school_name: item.schoolName,
+          strand_course: item.strandCourse,
+          status: item.status,
+          start_year: item.startYear,
+          end_year: normalizedEndYear,
+        })
+        .select("id, school_name, strand_course, status, start_year, end_year")
+        .single();
+
+      if (error || !data) {
+        throw new Error(error?.message ?? "Failed to save education entry.");
+      }
+
+      const status = normalizeEducationStatus(data.status);
+      const inserted: EducationItem = {
+        id: String(data.id),
+        schoolName: String(data.school_name),
+        strandCourse: String(data.strand_course),
+        status,
+        startYear: Number(data.start_year),
+        endYear: status === "In-progress" || data.end_year == null ? null : Number(data.end_year),
+      };
+
+      store.setSlice("education", (prev) => [inserted, ...prev], {
+        source: "supabase",
+      });
+      revalidateServerTag(PORTFOLIO_CACHE_TAGS.education);
+      return inserted;
+    },
+    [store, revalidateServerTag]
+  );
+
+  const updateEducation = useCallback(
+    async (id: string, item: AddEducationInput): Promise<EducationItem> => {
+      const client = await loadSupabaseClient();
+      if (!client) throw new Error("Supabase is not configured.");
+
+      const normalizedEndYear = item.status === "In-progress" ? null : item.endYear;
+      const { data, error } = await client
+        .from("education_history")
+        .update({
+          school_name: item.schoolName,
+          strand_course: item.strandCourse,
+          status: item.status,
+          start_year: item.startYear,
+          end_year: normalizedEndYear,
+        })
+        .eq("id", id)
+        .select("id, school_name, strand_course, status, start_year, end_year")
+        .single();
+
+      if (error || !data) {
+        throw new Error(error?.message ?? "Failed to update education entry.");
+      }
+
+      const status = normalizeEducationStatus(data.status);
+      const updated: EducationItem = {
+        id: String(data.id),
+        schoolName: String(data.school_name),
+        strandCourse: String(data.strand_course),
+        status,
+        startYear: Number(data.start_year),
+        endYear: status === "In-progress" || data.end_year == null ? null : Number(data.end_year),
+      };
+
+      store.setSlice(
+        "education",
+        (prev) => prev.map((edu) => (edu.id === id ? updated : edu)),
+        { source: "supabase" }
+      );
+      revalidateServerTag(PORTFOLIO_CACHE_TAGS.education);
+      return updated;
+    },
+    [store, revalidateServerTag]
+  );
+
+  const deleteEducation = useCallback(
+    async (id: string) => {
+      const client = await loadSupabaseClient();
+      if (!client) throw new Error("Supabase is not configured.");
+
+      const { error } = await client.from("education_history").delete().eq("id", id);
+      if (error) throw new Error(error.message);
+
+      store.setSlice(
+        "education",
+        (prev) => prev.filter((edu) => edu.id !== id),
+        { source: "supabase" }
+      );
+      revalidateServerTag(PORTFOLIO_CACHE_TAGS.education);
     },
     [store, revalidateServerTag]
   );
@@ -956,6 +1123,80 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
     [store, revalidateServerTag]
   );
 
+  const updateBusinessCard = useCallback(
+    async (input: UpdateBusinessCardInput): Promise<BusinessCardInfo> => {
+      const client = await loadSupabaseClient();
+      if (!client) throw new Error("Supabase is not configured.");
+
+      const { dataUrlToFile, deletePortfolioAsset, uploadPortfolioAsset } =
+        await loadSupabaseStorage();
+
+      const existing = store.getSlice("businessCard");
+      const previousStoragePath = existing.avatarStoragePath ?? null;
+
+      let avatarUrl: string | null = null;
+      let storagePath: string | null = null;
+      let newlyUploadedPath: string | null = null;
+
+      if (input.avatarImage) {
+        if (input.avatarImage.startsWith("data:")) {
+          const file = dataUrlToFile(input.avatarImage, "business-card-avatar");
+          const uploaded = await uploadPortfolioAsset(file, "business-card");
+          avatarUrl = uploaded.publicUrl;
+          storagePath = uploaded.storagePath;
+          newlyUploadedPath = uploaded.storagePath;
+        } else if (input.avatarImage.startsWith("blob:")) {
+          throw new Error("Profile picture must finish compressing before saving.");
+        } else {
+          avatarUrl = input.avatarImage;
+          storagePath =
+            existing.avatarUrl === input.avatarImage ? previousStoragePath : null;
+        }
+      }
+
+      const trimmedQr = input.qrUrl.trim();
+      const { data, error } = await client
+        .from("business_card")
+        .upsert(
+          {
+            id: 1,
+            avatar_url: avatarUrl,
+            avatar_storage_path: storagePath,
+            job_title: input.jobTitle.trim() || INITIAL_BUSINESS_CARD.jobTitle,
+            company_name: input.companyName.trim(),
+            qr_url: trimmedQr || null,
+          },
+          { onConflict: "id" }
+        )
+        .select("avatar_url, avatar_storage_path, job_title, company_name, qr_url")
+        .single();
+
+      if (error || !data) {
+        if (newlyUploadedPath) await deletePortfolioAsset(newlyUploadedPath);
+        throw new Error(error?.message ?? "Failed to update business card.");
+      }
+
+      if (previousStoragePath && previousStoragePath !== storagePath) {
+        void deletePortfolioAsset(previousStoragePath);
+      }
+
+      const updated: BusinessCardInfo = {
+        avatarUrl: data.avatar_url ? String(data.avatar_url) : null,
+        avatarStoragePath: data.avatar_storage_path
+          ? String(data.avatar_storage_path)
+          : null,
+        jobTitle: String(data.job_title ?? INITIAL_BUSINESS_CARD.jobTitle),
+        companyName: String(data.company_name ?? ""),
+        qrUrl: data.qr_url ? String(data.qr_url) : null,
+      };
+
+      store.setSlice("businessCard", updated, { source: "supabase" });
+      revalidateServerTag(PORTFOLIO_CACHE_TAGS.businessCard);
+      return updated;
+    },
+    [store, revalidateServerTag]
+  );
+
   const actions = useMemo<PortfolioActions>(
     () => ({
       isSupabaseReady: isSupabaseConfigured,
@@ -963,6 +1204,9 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
       replaceCvFile,
       addTechStackItems,
       removeTechStackItem,
+      addEducation,
+      updateEducation,
+      deleteEducation,
       addExperience,
       deleteExperience,
       addCertification,
@@ -972,12 +1216,16 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
       updateProject,
       deleteProject,
       updateContact,
+      updateBusinessCard,
     }),
     [
       refreshPortfolio,
       replaceCvFile,
       addTechStackItems,
       removeTechStackItem,
+      addEducation,
+      updateEducation,
+      deleteEducation,
       addExperience,
       deleteExperience,
       addCertification,
@@ -987,6 +1235,7 @@ export function PortfolioProvider({ initialData, children }: PortfolioProviderPr
       updateProject,
       deleteProject,
       updateContact,
+      updateBusinessCard,
     ]
   );
 
@@ -1020,12 +1269,20 @@ function usePortfolioSlice<K extends keyof PortfolioState>(key: K): PortfolioSta
   );
 }
 
+export function useProfileName(): string {
+  return usePortfolioSlice("profileName");
+}
+
 export function useCvFile(): CvFileInfo {
   return usePortfolioSlice("cvFile");
 }
 
 export function useCoreStack(): string[] {
   return usePortfolioSlice("coreStack");
+}
+
+export function useEducation(): EducationItem[] {
+  return usePortfolioSlice("education");
 }
 
 export function useExperiences(): ExperienceItem[] {
@@ -1042,6 +1299,10 @@ export function useProjects(): ProjectItem[] {
 
 export function useContact(): ContactInfo {
   return usePortfolioSlice("contact");
+}
+
+export function useBusinessCard(): BusinessCardInfo {
+  return usePortfolioSlice("businessCard");
 }
 
 export function usePortfolioLoading(): LoadingSlices {

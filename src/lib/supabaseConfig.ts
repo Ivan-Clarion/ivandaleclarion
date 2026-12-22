@@ -42,7 +42,10 @@ export function hasStoredSupabaseSession(): boolean {
     if (window.location.hash.includes("access_token=") || window.location.search.includes("code=")) {
       return true;
     }
-    if (window.localStorage.getItem("idc-portfolio-admin-uid")) {
+    if (
+      window.localStorage.getItem("idc-portfolio-auth-cache-v1") ||
+      window.localStorage.getItem("idc-portfolio-admin-uid")
+    ) {
       return true;
     }
     for (let i = 0; i < window.localStorage.length; i += 1) {

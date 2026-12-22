@@ -9,10 +9,12 @@ export type PortfolioSliceKey = keyof PortfolioState | "loading";
 export interface LoadingSlices {
   cvFile: boolean;
   coreStack: boolean;
+  education: boolean;
   experiences: boolean;
   certifications: boolean;
   projects: boolean;
   contact: boolean;
+  businessCard: boolean;
 }
 
 export const CLIENT_CACHE_KEY = "idc-portfolio-client-cache-v1";
@@ -28,19 +30,23 @@ interface CachedClientEnvelope {
 const IDLE_LOADING: LoadingSlices = {
   cvFile: false,
   coreStack: false,
+  education: false,
   experiences: false,
   certifications: false,
   projects: false,
   contact: false,
+  businessCard: false,
 };
 
 const ALL_LOADING: LoadingSlices = {
   cvFile: true,
   coreStack: true,
+  education: true,
   experiences: true,
   certifications: true,
   projects: true,
   contact: true,
+  businessCard: true,
 };
 
 function fingerprint(value: unknown): string {
@@ -145,26 +151,47 @@ export function createPortfolioStore(
   initialData?: InitialPortfolioPayload,
   startLoading = false
 ): PortfolioStore {
-  let state: PortfolioState = initialData?.state ?? DEFAULT_PORTFOLIO_STATE;
+  let state: PortfolioState = initialData?.state
+    ? {
+        ...DEFAULT_PORTFOLIO_STATE,
+        ...initialData.state,
+        profileName: initialData.state.profileName || DEFAULT_PORTFOLIO_STATE.profileName,
+        education: Array.isArray(initialData.state.education)
+          ? initialData.state.education
+          : DEFAULT_PORTFOLIO_STATE.education,
+        businessCard: initialData.state.businessCard
+          ? {
+              ...DEFAULT_PORTFOLIO_STATE.businessCard,
+              ...initialData.state.businessCard,
+            }
+          : DEFAULT_PORTFOLIO_STATE.businessCard,
+      }
+    : DEFAULT_PORTFOLIO_STATE;
   let dataSource: "supabase" | "seed" = initialData?.source ?? "seed";
   let loading: LoadingSlices = startLoading ? { ...ALL_LOADING } : { ...IDLE_LOADING };
 
   const hashes: Record<keyof PortfolioState, string> = {
+    profileName: fingerprint(state.profileName),
     cvFile: fingerprint(state.cvFile),
     coreStack: fingerprint(state.coreStack),
+    education: fingerprint(state.education),
     experiences: fingerprint(state.experiences),
     certifications: fingerprint(state.certifications),
     projects: fingerprint(state.projects),
     contact: fingerprint(state.contact),
+    businessCard: fingerprint(state.businessCard),
   };
 
   const listeners: Record<PortfolioSliceKey, Set<() => void>> = {
+    profileName: new Set(),
     cvFile: new Set(),
     coreStack: new Set(),
+    education: new Set(),
     experiences: new Set(),
     certifications: new Set(),
     projects: new Set(),
     contact: new Set(),
+    businessCard: new Set(),
     loading: new Set(),
   };
 
@@ -191,7 +218,12 @@ export function createPortfolioStore(
         prevSlice as string[],
         candidate as string[]
       ) as PortfolioState[K];
-    } else if (key === "experiences" || key === "certifications" || key === "projects") {
+    } else if (
+      key === "education" ||
+      key === "experiences" ||
+      key === "certifications" ||
+      key === "projects"
+    ) {
       resolved = mergeItemsById(
         prevSlice as Array<{ id: string }>,
         candidate as Array<{ id: string }>
@@ -223,12 +255,15 @@ export function createPortfolioStore(
   ): (keyof PortfolioState)[] => {
     const changedKeys: (keyof PortfolioState)[] = [];
     const keys: (keyof PortfolioState)[] = [
+      "profileName",
       "cvFile",
       "coreStack",
+      "education",
       "experiences",
       "certifications",
       "projects",
       "contact",
+      "businessCard",
     ];
 
     for (const key of keys) {
@@ -265,10 +300,12 @@ export function createPortfolioStore(
     const isSame =
       loading.cvFile === target.cvFile &&
       loading.coreStack === target.coreStack &&
+      loading.education === target.education &&
       loading.experiences === target.experiences &&
       loading.certifications === target.certifications &&
       loading.projects === target.projects &&
-      loading.contact === target.contact;
+      loading.contact === target.contact &&
+      loading.businessCard === target.businessCard;
 
     if (isSame) return;
 

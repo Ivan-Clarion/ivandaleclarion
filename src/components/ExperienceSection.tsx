@@ -3,7 +3,7 @@
 import { memo, useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { m, useInView } from "framer-motion";
-import { ArrowUpDown, ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
 import type { ExperienceItem } from "@/data/portfolio";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -15,7 +15,6 @@ import {
   calculateExperienceDuration,
   formatExperiencePeriod,
   sortExperiences,
-  type ExperienceSortOrder,
   type YearMonth,
 } from "@/lib/experienceUtils";
 import { MOTION_EASE, VIEWPORT_ONCE, VIEWPORT_SOME } from "@/lib/motion";
@@ -178,15 +177,14 @@ export function ExperienceSection() {
   );
 
   const [isExpanded, setIsExpanded] = useState(false);
-  const [sortOrder, setSortOrder] = useState<ExperienceSortOrder>("desc");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const isTimelineInView = useInView(containerRef, VIEWPORT_SOME);
 
   const sortedExperiences = useMemo(
-    () => sortExperiences(experiences, sortOrder),
-    [experiences, sortOrder]
+    () => sortExperiences(experiences, "desc"),
+    [experiences]
   );
 
   const handleDelete = useCallback(
@@ -210,10 +208,6 @@ export function ExperienceSection() {
     }
   };
 
-  const toggleSortOrder = () => {
-    setSortOrder((prev) => (prev === "desc" ? "asc" : "desc"));
-  };
-
   const expandedMaxHeight = Math.max(1600, sortedExperiences.length * 420);
 
   return (
@@ -228,30 +222,14 @@ export function ExperienceSection() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={VIEWPORT_ONCE}
           transition={{ duration: 0.55, ease: MOTION_EASE }}
-          className="flex flex-col md:flex-row md:items-end justify-between gap-6"
+          className="flex flex-col md:flex-row md:items-center justify-between gap-6"
         >
-          <div className="flex flex-col gap-2 text-center md:text-left">
-            <h2 className="font-headline text-3xl sm:text-4xl lg:text-5xl font-bold text-on-surface tracking-tight leading-tight">
-              Work Experience &amp; Track Record
-            </h2>
-            <p className="text-on-surface-variant max-w-2xl text-base sm:text-lg leading-relaxed">
-              Proven engineering trajectory scaling resilient web architectures, modern interfaces,
-              and cloud services.
-            </p>
-          </div>
+          <h2 className="font-headline text-3xl sm:text-4xl lg:text-5xl font-bold text-on-surface tracking-tight leading-tight text-center md:text-left">
+            Work Experience &amp; Track Record
+          </h2>
 
-          <div className="flex items-center justify-center md:justify-end gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={toggleSortOrder}
-              aria-label={`Sort experience: currently ${sortOrder === "desc" ? "newest first" : "oldest first"}`}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-surface-container-lowest/85 backdrop-blur-md border border-outline-variant/40 text-xs font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-variant/50 transition-all shadow-xs cursor-pointer"
-            >
-              <ArrowUpDown className="w-3.5 h-3.5" />
-              {sortOrder === "desc" ? "Newest first" : "Oldest first"}
-            </button>
-
-            {isAdmin && (
+          {isAdmin && (
+            <div className="flex items-center justify-center md:justify-end shrink-0">
               <button
                 type="button"
                 onClick={() => setIsAddModalOpen(true)}
@@ -260,8 +238,8 @@ export function ExperienceSection() {
                 <Plus className="w-4 h-4" />
                 Add Experience
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </m.div>
 
         {deleteError && (

@@ -349,6 +349,106 @@ CREATE POLICY "Admin delete contact_settings"
   USING (public.is_admin());
 
 -- ============================================================================
+-- 7B. EDUCATIONAL HISTORY
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.education_history (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  school_name   text NOT NULL CHECK (char_length(trim(school_name)) > 0),
+  strand_course text NOT NULL CHECK (char_length(trim(strand_course)) > 0),
+  status        text NOT NULL CHECK (status IN ('Graduated', 'Undergraduate', 'In-progress')),
+  start_year    integer NOT NULL CHECK (start_year BETWEEN 1950 AND 2100),
+  end_year      integer CHECK (end_year IS NULL OR end_year BETWEEN 1950 AND 2100),
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_education_years CHECK (
+    (status = 'In-progress' AND end_year IS NULL)
+    OR (status <> 'In-progress' AND end_year IS NOT NULL AND end_year >= start_year)
+  )
+);
+
+CREATE INDEX IF NOT EXISTS idx_education_history_chronological
+  ON public.education_history (start_year DESC, end_year DESC NULLS FIRST, created_at DESC);
+
+DROP TRIGGER IF EXISTS trg_education_history_updated_at ON public.education_history;
+CREATE TRIGGER trg_education_history_updated_at
+  BEFORE UPDATE ON public.education_history
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+ALTER TABLE public.education_history ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Public read education_history" ON public.education_history;
+CREATE POLICY "Public read education_history"
+  ON public.education_history FOR SELECT
+  TO anon, authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "Admin insert education_history" ON public.education_history;
+CREATE POLICY "Admin insert education_history"
+  ON public.education_history FOR INSERT
+  TO authenticated
+  WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "Admin update education_history" ON public.education_history;
+CREATE POLICY "Admin update education_history"
+  ON public.education_history FOR UPDATE
+  TO authenticated
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "Admin delete education_history" ON public.education_history;
+CREATE POLICY "Admin delete education_history"
+  ON public.education_history FOR DELETE
+  TO authenticated
+  USING (public.is_admin());
+
+-- ============================================================================
+-- 7C. DIGITAL BUSINESS CARD (SINGLETON ROW id = 1)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.business_card (
+  id                  integer PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  avatar_url          text,
+  avatar_storage_path text,
+  job_title           text NOT NULL DEFAULT 'Full-Stack Software Engineer',
+  company_name        text NOT NULL DEFAULT '',
+  qr_url              text,
+  updated_at          timestamptz NOT NULL DEFAULT now()
+);
+
+DROP TRIGGER IF EXISTS trg_business_card_updated_at ON public.business_card;
+CREATE TRIGGER trg_business_card_updated_at
+  BEFORE UPDATE ON public.business_card
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+ALTER TABLE public.business_card ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Public read business_card" ON public.business_card;
+CREATE POLICY "Public read business_card"
+  ON public.business_card FOR SELECT
+  TO anon, authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "Admin insert business_card" ON public.business_card;
+CREATE POLICY "Admin insert business_card"
+  ON public.business_card FOR INSERT
+  TO authenticated
+  WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "Admin update business_card" ON public.business_card;
+CREATE POLICY "Admin update business_card"
+  ON public.business_card FOR UPDATE
+  TO authenticated
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "Admin delete business_card" ON public.business_card;
+CREATE POLICY "Admin delete business_card"
+  ON public.business_card FOR DELETE
+  TO authenticated
+  USING (public.is_admin());
+
+INSERT INTO public.business_card (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+-- ============================================================================
 -- 8. SUPABASE STORAGE BUCKET & RLS (CVs, CERT IMAGES, PROJECT SNAPSHOTS)
 -- ============================================================================
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import {
+  INITIAL_BUSINESS_CARD,
   INITIAL_CONTACT,
   INITIAL_CV,
+  PROFILE,
   type IconKey,
 } from "@/data/portfolio";
+import { normalizeEducationStatus } from "@/lib/educationUtils";
 import {
   formatLongMonthBulletYear,
   formatShortMonthYear,
@@ -57,7 +60,8 @@ export async function GET() {
     );
   }
 
-  const [profileRes, stackRes, expRes, certRes, projRes, contactRes] = await Promise.all([
+  const [profileRes, stackRes, eduRes, expRes, certRes, projRes, contactRes, cardRes] =
+    await Promise.all([
     client
       .from("portfolio_profile")
       .select("*")
@@ -68,6 +72,11 @@ export async function GET() {
       .select("name")
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true }),
+    client
+      .from("education_history")
+      .select("id, school_name, strand_course, status, start_year, end_year")
+      .order("start_year", { ascending: false })
+      .order("created_at", { ascending: false }),
     client
       .from("work_experiences")
       .select("id, role, company, start_month, end_month, is_current, details")
@@ -92,11 +101,19 @@ export async function GET() {
       .select("contact_email, mobile_number, linkedin_url, github_url, facebook_url")
       .eq("id", 1)
       .maybeSingle(),
+    client
+      .from("business_card")
+      .select("avatar_url, avatar_storage_path, job_title, company_name, qr_url")
+      .eq("id", 1)
+      .maybeSingle(),
   ]);
 
   const partial: Partial<PortfolioState> = {};
 
   if (!profileRes.error && profileRes.data) {
+    if (profileRes.data.full_name) {
+      partial.profileName = String(profileRes.data.full_name).trim() || PROFILE.name;
+    }
     partial.cvFile = {
       name: profileRes.data.cv_filename || INITIAL_CV.name,
       url: profileRes.data.cv_url ?? null,
@@ -108,6 +125,20 @@ export async function GET() {
 
   if (!stackRes.error && Array.isArray(stackRes.data)) {
     partial.coreStack = stackRes.data.map((row) => String(row.name));
+  }
+
+  if (!eduRes.error && Array.isArray(eduRes.data)) {
+    partial.education = eduRes.data.map((row) => {
+      const status = normalizeEducationStatus(row.status);
+      return {
+        id: String(row.id),
+        schoolName: String(row.school_name),
+        strandCourse: String(row.strand_course),
+        status,
+        startYear: Number(row.start_year),
+        endYear: status === "In-progress" || row.end_year == null ? null : Number(row.end_year),
+      };
+    });
   }
 
   if (!expRes.error && Array.isArray(expRes.data)) {
@@ -182,6 +213,18 @@ export async function GET() {
         github: String(contactRes.data.github_url ?? ""),
         facebook: String(contactRes.data.facebook_url ?? ""),
       },
+    };
+  }
+
+  if (!cardRes.error && cardRes.data) {
+    partial.businessCard = {
+      avatarUrl: cardRes.data.avatar_url ? String(cardRes.data.avatar_url) : null,
+      avatarStoragePath: cardRes.data.avatar_storage_path
+        ? String(cardRes.data.avatar_storage_path)
+        : null,
+      jobTitle: String(cardRes.data.job_title ?? INITIAL_BUSINESS_CARD.jobTitle),
+      companyName: String(cardRes.data.company_name ?? ""),
+      qrUrl: cardRes.data.qr_url ? String(cardRes.data.qr_url) : null,
     };
   }
 
