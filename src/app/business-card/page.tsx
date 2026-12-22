@@ -5,6 +5,7 @@ import { PortfolioProvider } from "@/context/PortfolioContext";
 import { getCachedInitialPortfolio } from "@/lib/portfolioServer";
 import { getSiteUrl } from "@/lib/siteUrl";
 import { BusinessCardPageClient } from "@/components/BusinessCardPageClient";
+import { BusinessCardJsonLd } from "@/components/PortfolioJsonLd";
 
 const siteUrl = getSiteUrl();
 
@@ -25,9 +26,12 @@ export const metadata: Metadata = {
 async function BusinessCardDataShell() {
   const initialData = await getCachedInitialPortfolio();
   return (
-    <PortfolioProvider initialData={initialData}>
-      <BusinessCardPageClient />
-    </PortfolioProvider>
+    <>
+      <BusinessCardJsonLd data={initialData.state} />
+      <PortfolioProvider initialData={initialData}>
+        <BusinessCardPageClient />
+      </PortfolioProvider>
+    </>
   );
 }
 

@@ -1,4 +1,5 @@
 import { PROFILE } from "@/data/portfolio";
+import { formatSchoolYearRange, sortEducationHistory } from "@/lib/educationUtils";
 import type { PortfolioState } from "@/lib/portfolioTypes";
 import { getSiteUrl } from "@/lib/siteUrl";
 
@@ -36,6 +37,7 @@ function isRealProjectUrl(url?: string | null): url is string {
 
 export function PortfolioJsonLd({ data }: PortfolioJsonLdProps) {
   const siteUrl = getSiteUrl();
+  const personName = data.profileName || PROFILE.name;
   const personId = `${siteUrl}/#person`;
   const websiteId = `${siteUrl}/#website`;
   const profilePageId = `${siteUrl}/#profilepage`;
@@ -43,11 +45,26 @@ export function PortfolioJsonLd({ data }: PortfolioJsonLdProps) {
   const currentRole =
     data.experiences.find((exp) => exp.current) ?? data.experiences[0] ?? null;
 
+  const jobTitle =
+    data.businessCard.jobTitle || currentRole?.role || "Full-Stack Software Engineer";
+  const companyName = data.businessCard.companyName || currentRole?.company || "";
+
   const sameAs = [
     data.contact.socials.linkedin,
     data.contact.socials.github,
     data.contact.socials.facebook,
   ].filter(isRealProfileUrl);
+
+  const sortedEducation = sortEducationHistory(data.education);
+  const alumniOf = sortedEducation.map((edu) => ({
+    "@type": "EducationalOrganization",
+    name: edu.schoolName,
+    description: `${edu.strandCourse} (${formatSchoolYearRange(
+      edu.startYear,
+      edu.endYear,
+      edu.status
+    )}, ${edu.status})`,
+  }));
 
   const credentials = data.certifications.slice(0, 20).map((cert) => ({
     "@type": "EducationalOccupationalCredential",
@@ -82,8 +99,8 @@ export function PortfolioJsonLd({ data }: PortfolioJsonLdProps) {
         "@type": "WebSite",
         "@id": websiteId,
         url: siteUrl,
-        name: `${PROFILE.name} — Portfolio`,
-        description: `${PROFILE.name} — ${PROFILE.bio}`,
+        name: `${personName} — Portfolio`,
+        description: `${personName} — ${PROFILE.bio}`,
         publisher: { "@id": personId },
         inLanguage: "en-US",
       },
@@ -91,7 +108,7 @@ export function PortfolioJsonLd({ data }: PortfolioJsonLdProps) {
         "@type": "ProfilePage",
         "@id": profilePageId,
         url: siteUrl,
-        name: `${PROFILE.name} — Full-Stack Software Engineer & Portfolio`,
+        name: `${personName} — Full-Stack Software Engineer & Portfolio`,
         isPartOf: { "@id": websiteId },
         mainEntity: { "@id": personId },
         inLanguage: "en-US",
@@ -99,31 +116,38 @@ export function PortfolioJsonLd({ data }: PortfolioJsonLdProps) {
       {
         "@type": "Person",
         "@id": personId,
-        name: PROFILE.name,
+        name: personName,
         url: siteUrl,
-        image: `${siteUrl}${PROFILE.portraitSrc}`,
-        jobTitle: currentRole?.role || "Full-Stack Software Engineer",
-        ...(currentRole?.company
+        image: data.businessCard.avatarUrl || `${siteUrl}${PROFILE.portraitSrc}`,
+        jobTitle,
+        ...(companyName
           ? {
               worksFor: {
                 "@type": "Organization",
-                name: currentRole.company,
+                name: companyName,
               },
             }
           : {}),
         description: PROFILE.bio,
         ...(data.contact.email ? { email: `mailto:${data.contact.email}` } : {}),
+        ...(data.contact.phone ? { telephone: data.contact.phone } : {}),
         ...(sameAs.length > 0 ? { sameAs } : {}),
+        ...(alumniOf.length > 0 ? { alumniOf } : {}),
         ...(data.coreStack.length > 0 ? { knowsAbout: data.coreStack } : {}),
         ...(credentials.length > 0 ? { hasCredential: credentials } : {}),
         mainEntityOfPage: { "@id": profilePageId },
+        subjectOf: {
+          "@type": "WebPage",
+          name: `${personName} — Digital Business Card`,
+          url: `${siteUrl}/business-card`,
+        },
       },
       ...(projectItems.length > 0
         ? [
             {
               "@type": "ItemList",
               "@id": `${siteUrl}/#projects`,
-              name: `${PROFILE.name} — Featured Projects`,
+              name: `${personName} — Featured Projects`,
               itemListElement: projectItems,
             },
           ]
@@ -132,6 +156,79 @@ export function PortfolioJsonLd({ data }: PortfolioJsonLdProps) {
   };
 
   // Escape "<" so embedded user text can never terminate the <script> tag
+  const serialized = JSON.stringify(graph).replace(/</g, "\\u003c");
+
+  return (
+    <script
+      type="application/ld+json"
+      dangerouslySetInnerHTML={{ __html: serialized }}
+    />
+  );
+}
+
+export function BusinessCardJsonLd({ data }: PortfolioJsonLdProps) {
+  const siteUrl = getSiteUrl();
+  const cardUrl = `${siteUrl}/business-card`;
+  const personName = data.profileName || PROFILE.name;
+  const personId = `${siteUrl}/#person`;
+  const currentRole =
+    data.experiences.find((exp) => exp.current) ?? data.experiences[0] ?? null;
+
+  const jobTitle =
+    data.businessCard.jobTitle || currentRole?.role || "Full-Stack Software Engineer";
+  const companyName = data.businessCard.companyName || currentRole?.company || "";
+  const sortedEducation = sortEducationHistory(data.education);
+  const alumniOf = sortedEducation.map((edu) => ({
+    "@type": "EducationalOrganization",
+    name: edu.schoolName,
+    description: `${edu.strandCourse} (${formatSchoolYearRange(
+      edu.startYear,
+      edu.endYear,
+      edu.status
+    )}, ${edu.status})`,
+  }));
+
+  const sameAs = [
+    data.contact.socials.linkedin,
+    data.contact.socials.github,
+    data.contact.socials.facebook,
+  ].filter(isRealProfileUrl);
+
+  const graph = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "ProfilePage",
+        "@id": `${cardUrl}#profilepage`,
+        url: cardUrl,
+        name: `${personName} — Digital Business Card`,
+        mainEntity: { "@id": personId },
+        inLanguage: "en-US",
+      },
+      {
+        "@type": "Person",
+        "@id": personId,
+        name: personName,
+        url: siteUrl,
+        image: data.businessCard.avatarUrl || `${siteUrl}${PROFILE.portraitSrc}`,
+        jobTitle,
+        ...(companyName
+          ? {
+              worksFor: {
+                "@type": "Organization",
+                name: companyName,
+              },
+            }
+          : {}),
+        ...(data.contact.email ? { email: `mailto:${data.contact.email}` } : {}),
+        ...(data.contact.phone ? { telephone: data.contact.phone } : {}),
+        ...(sameAs.length > 0 ? { sameAs } : {}),
+        ...(alumniOf.length > 0 ? { alumniOf } : {}),
+        mainEntityOfPage: { "@id": `${cardUrl}#profilepage` },
+      },
+    ],
+  };
+
   const serialized = JSON.stringify(graph).replace(/</g, "\\u003c");
 
   return (

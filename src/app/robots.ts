@@ -21,12 +21,12 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/llms.txt"],
+        allow: ["/", "/business-card", "/llms.txt"],
         disallow: ["/api/"],
       },
       {
         userAgent: AI_AND_SEARCH_BOTS,
-        allow: ["/", "/llms.txt"],
+        allow: ["/", "/business-card", "/llms.txt"],
         disallow: ["/api/"],
       },
     ],

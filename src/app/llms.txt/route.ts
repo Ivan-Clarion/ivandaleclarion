@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { PROFILE } from "@/data/portfolio";
+import { formatSchoolYearRange, sortEducationHistory } from "@/lib/educationUtils";
 import { formatExperiencePeriod } from "@/lib/experienceUtils";
 import { getCachedInitialPortfolio } from "@/lib/portfolioServer";
 import { getSiteUrl } from "@/lib/siteUrl";
@@ -24,15 +25,27 @@ function isMeaningfulUrl(url?: string | null, requirePath = false): url is strin
 export async function GET() {
   const siteUrl = getSiteUrl();
   const { state } = await getCachedInitialPortfolio();
+  const personName = state.profileName || PROFILE.name;
+  const sortedEducation = sortEducationHistory(state.education);
   const lines: string[] = [];
 
-  lines.push(`# ${PROFILE.name}`);
+  lines.push(`# ${personName}`);
   lines.push("");
   lines.push(`> ${PROFILE.headline}`);
   lines.push("");
   lines.push(PROFILE.bio);
   lines.push("");
+  if (state.businessCard.jobTitle) {
+    const roleLine = state.businessCard.companyName
+      ? `${state.businessCard.jobTitle} at ${state.businessCard.companyName}`
+      : state.businessCard.jobTitle;
+    lines.push(`- Role: ${roleLine}`);
+  }
   lines.push(`- Portfolio: ${siteUrl}`);
+  lines.push(`- Digital Business Card: ${siteUrl}/business-card`);
+  if (isMeaningfulUrl(state.businessCard.qrUrl)) {
+    lines.push(`- Business Card QR Link: ${state.businessCard.qrUrl}`);
+  }
   if (isMeaningfulUrl(state.cvFile.url)) {
     lines.push(`- Resume / CV (${state.cvFile.name}): ${state.cvFile.url}`);
   }
@@ -57,6 +70,16 @@ export async function GET() {
     lines.push("## Core Technologies & Stack");
     lines.push("");
     lines.push(state.coreStack.join(", "));
+  }
+
+  if (sortedEducation.length > 0) {
+    lines.push("");
+    lines.push("## Educational Background");
+    lines.push("");
+    for (const edu of sortedEducation) {
+      const years = formatSchoolYearRange(edu.startYear, edu.endYear, edu.status);
+      lines.push(`- **${edu.schoolName}** — ${edu.strandCourse} (${years}, ${edu.status})`);
+    }
   }
 
   if (state.experiences.length > 0) {

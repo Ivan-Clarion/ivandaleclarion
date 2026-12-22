@@ -313,11 +313,11 @@ export function HeroSection() {
               )}
 
               {/* Action Row: View Education Background | Add Education */}
-              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 pt-1 w-full">
                 <button
                   type="button"
                   onClick={() => setIsEducationModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-surface-container-lowest/95 md:bg-surface-container-lowest/80 md:backdrop-blur-md border border-outline-variant/40 text-xs font-medium text-on-surface hover:bg-surface-variant/50 transition-all shadow-xs cursor-pointer"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full bg-primary text-on-primary text-xs font-semibold shadow-sm hover:scale-[1.02] transition-all cursor-pointer"
                 >
                   <GraduationCap className="w-3.5 h-3.5" />
                   View Education Background
@@ -325,14 +325,17 @@ export function HeroSection() {
 
                 {isAdmin && (
                   <>
-                    <span className="h-4 w-px bg-outline-variant/40" aria-hidden="true" />
+                    <span
+                      className="hidden sm:inline-block h-4 w-px bg-outline-variant/40"
+                      aria-hidden="true"
+                    />
                     <button
                       type="button"
                       onClick={() => {
                         setEditingEducation(null);
                         setIsAddEducationOpen(true);
                       }}
-                      className="inline-flex items-center gap-1 px-4 py-2 rounded-full bg-primary text-on-primary text-xs font-medium shadow-xs hover:scale-[1.02] transition-all cursor-pointer"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1 px-4 py-2.5 rounded-full bg-surface-container-lowest/95 md:bg-surface-container-lowest/80 md:backdrop-blur-md border border-outline-variant/40 text-xs font-medium text-on-surface hover:bg-surface-variant/50 shadow-xs transition-all cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       Add Education
